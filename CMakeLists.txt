@@ -28,6 +28,8 @@ add_library(spong_core ${SPONG_LIBRARY_TYPE}
     src/c/spong_analytic_arrival.c
     src/c/spong_rheostat_gmp.c
     src/c/spong_section.c
+    src/c/spong_fence_gmp.c
+    src/c/spong_ladder.c
 )
 add_library(spong::core ALIAS spong_core)
 target_include_directories(spong_core
@@ -49,7 +51,7 @@ set_target_properties(spong_core PROPERTIES
     C_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN YES
     PUBLIC_HEADER
-        "include/spong/spong_trace.h;include/spong/spong_resolution.h;include/spong/spong_exact.h;include/spong/spong_topology.h;include/spong/spong_geometry.h;include/spong/spong_local.h;include/spong/spong_smale.h;include/spong/spong_continue.h;include/spong/spong_gauss2.h;include/spong/spong_potential.h;include/spong/spong_jet.h;include/spong/spong_arrival.h;include/spong/spong_precision_bridge.h;include/spong/spong_analytic_arrival.h;include/spong/spong_rheostat.h;include/spong/spong_rheostat_pair.h;include/spong/spong_section.h"
+        "include/spong/spong_trace.h;include/spong/spong_resolution.h;include/spong/spong_exact.h;include/spong/spong_topology.h;include/spong/spong_geometry.h;include/spong/spong_local.h;include/spong/spong_smale.h;include/spong/spong_continue.h;include/spong/spong_gauss2.h;include/spong/spong_potential.h;include/spong/spong_jet.h;include/spong/spong_arrival.h;include/spong/spong_precision_bridge.h;include/spong/spong_analytic_arrival.h;include/spong/spong_rheostat.h;include/spong/spong_rheostat_pair.h;include/spong/spong_section.h;include/spong/spong_fence.h;include/spong/spong_ladder.h"
 )
 if(SPONG_BUILD_SHARED)
     target_compile_definitions(spong_core
@@ -86,6 +88,12 @@ if(SPONG_BUILD_C_TESTS)
     add_executable(test_spong_exact tests/c/test_spong_exact.c)
     target_link_libraries(test_spong_exact PRIVATE spong::core)
     add_test(NAME spong_exact_c_abi COMMAND test_spong_exact)
+    add_executable(test_spong_fence tests/c/test_spong_fence.c)
+    target_link_libraries(test_spong_fence PRIVATE spong::core m)
+    add_test(NAME spong_fence_c_abi COMMAND test_spong_fence)
+    add_executable(test_spong_ladder tests/c/test_spong_ladder.c)
+    target_link_libraries(test_spong_ladder PRIVATE spong::core m)
+    add_test(NAME spong_ladder_c_abi COMMAND test_spong_ladder)
     add_executable(test_spong_topology tests/c/test_spong_topology.c)
     target_link_libraries(test_spong_topology PRIVATE spong::core)
     add_test(NAME spong_topology_c_abi COMMAND test_spong_topology)

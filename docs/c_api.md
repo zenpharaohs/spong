@@ -521,3 +521,168 @@ to analytic inverse matching; the binary64 start supplies display coordinates.
 Existing match APIs retain their original behavior. See
 `precision_native_bridge.md` for construction bounds, experimental scope,
 and complete qualification results.
+
+## Exact fence tests
+
+`include/spong/spong_fence.h` (`src/c/spong_fence_gmp.c`) is an additive C99/GMP
+API for the one question a fence asks: does a univariate polynomial have one
+strict sign on \([0,1]\)?  A fence piece is a polynomial arc
+\(p(s) = (a(s), b(s))\) with rational coefficients; an orbit of the descent
+field \(F = -\nabla L\) cannot leave a region through a piece that the field
+crosses inward, and "inward along the whole piece" is such a sign.
+
+- `spong_fence_plan_create_decimal` holds \(A\), \(B\) and their first two
+  derivatives as integer numerators over one denominator each.
+- `spong_fence_plan_arc_signs_decimal` composes the field with an arc and
+  returns the signs of the requested forms: `CROSS` \(p' \times F\), `DOT`
+  \(p' \cdot F\), `LINEAR` \(w \cdot F\), `CONE` \((w\cdot F)^2 - k\,(u\cdot F)^2\)
+  with \(u\) the quarter turn of \(w\).
+- `spong_fence_plan_hermite_signs` does `CROSS` and `DOT` for the cubic Hermite
+  arc through eight binary64 values, taken exactly.
+- `spong_polynomial_sign_unit_decimal` is the sign of a plain rational
+  polynomial.
+- `spong_fence_plan_launch_block` decides the conditions of a launch block at a
+  saddle (convexity, the saddle strictly inside, the edge signs, the cone
+  condition by interval arithmetic with Bernstein ranges over pieces of the
+  block), in that order, stopping at the first one not shown.
+- `spong_fence_plan_graph_cell` builds one cell of a graph chart in rational
+  arithmetic from binary64 data taken exactly (the cubic through two trace
+  vertices, a linear half-width, the candidates in a fixed order) and tests
+  its two fences and two rungs.  The half-width a cell leaves is a rational
+  with a large denominator; it stays in a `spong_fence_width` and is read by
+  the next cell of the same chart.  What defines the proved cell exactly (the
+  two slopes, and the rationals `t_in`, `e_in`, `e_out`) is left in a
+  `spong_graph_record` when one is passed.
+
+Denominators are cleared once and everything after is integer arithmetic.  The
+sign is read from Bernstein coefficients: all of one sign decides, a zero or a
+sign change between the two end values decides (no strict sign), otherwise the
+interval is halved by de Casteljau's rule to a caller-set depth.  A piece still
+undecided there is reported `resolved = 0`; a launch-block entry that is not
+shown is reported 0, which means "not shown" and never "false".  No tolerance
+goes in and no magnitude comes out, except the upper bound of \(|F|^2\) on a
+block, which is rounded up.
+
+Rationals cross as decimal numerator and positive denominator texts; binary64
+values cross as doubles and are converted exactly.  A plan is not modified by
+queries, so one plan serves concurrent callers.  The Python binding is
+`spong._native.FencePlan` (`hermite`, `arc`, `launch_block`, `graph_cell`,
+`stats`) and `spong._native.polynomial_sign_unit`.
+
+Qualification: `tests/c/test_spong_fence.c` (C ABI) and
+`tests/test_native_fence.py`, which keeps a `fractions.Fraction` reference for
+every entry point and requires identical answers, "no strict sign" and
+"unresolved" included.  The first users are `scripts/fan_ladder.py` and
+`scripts/launch_block.py`; they report and certify nothing.  Existing entry
+points and layouts are unchanged.
+
+## Fence proposals and the ladder
+
+`include/spong/spong_ladder.h` (`src/c/spong_ladder.c`) proposes the fences the
+exact tests decide, and runs them along a traced branch.  It is additive and
+binary64 throughout; it decides nothing about the flow.
+
+- `spong_fan_cell_propose`: one cell of an integration fan.  Each of two wall
+  vertices is carried to the next loss level by `spong_potential_step` (2, 8
+  or 32 substeps, a substep halved where the field turns or the speed changes
+  too much), the path is opened outward by an angle and joined by cubic
+  Hermite arcs, and every arc goes to `spong_fence_plan_hermite_signs`.
+- `spong_graph_cell_propose`: the binary64 part of a graph cell, namely the
+  slopes proposed at its two vertices (the field's own, and that of the curve
+  the branch is slaved to); the construction and the tests are
+  `spong_fence_plan_graph_cell`.
+- `spong_ladder_create`, `spong_ladder_advance`, `spong_ladder_summarize`,
+  `spong_ladder_get_run`, `spong_ladder_get_break`, `spong_ladder_destroy`:
+  the ladder over a trace.  In each cell it tries the fan, then the graph
+  chart (halving a failed span at the trace's own vertices), then the fan
+  again from the graph cell's exit; when all fail the cell is recorded as a
+  break and the next cell starts from a new seed.  `advance` attempts a given
+  number of cells, so the budget of time stays with the caller.
+- `spong_ladder_get_piece`: what the ladder accepted, in the order of the
+  flow.  A proved cell is one fan piece (two walls of Hermite arcs, eight
+  doubles an arc) or one or more graph pieces (chart, two vertices, two
+  slopes, `t_in`, `e_in`, `e_out` as decimal texts in lowest terms, and the
+  two points of a window or an edge).  Each piece says what it starts from:
+  nothing (a seed), the wall vertices handed to the ladder, the fan piece
+  before it or the graph piece before it.  A cell that was not proved leaves
+  no piece, and the first half of a graph span whose second half fails is
+  dropped again.
+- `spong_fence_plan_box` and the box of a fan piece.  A box is an
+  axis-aligned rectangle with one coordinate lateral and the other the travel
+  coordinate.  It is proved when the travel component of \(F\) keeps one
+  strict sign on it (two univariate tests, because \(F_a = 2(B - aA)\) is
+  affine in \(a\) and \(F_b = a(2B' - aA')\) is \(a\) times an affine
+  function), the loss is above the top level on the travel edge the flow
+  enters by and below the bottom level on the other, and the Bezier points of
+  the arcs are strictly inside.  Then every level between the two is a graph
+  over the lateral coordinate right across the box and the box holds no
+  critical point.  When a fan cell is accepted the ladder looks for such a
+  box (margins of 1/16, 1/4, 1, 4 of the travel extent, first that passes)
+  and records it in the piece with the way it ties the piece to the fan piece
+  before: in the same chart with a box that also holds the last arc of each
+  wall of that piece; across a change of chart, when in addition the lateral
+  component keeps the right sign on the box before and the boxes overlap; or
+  not at all, a box for the piece alone.  The box is recorded, not required:
+  a fan cell without one is accepted as before, and `record()` is unchanged.
+- `spong_fence_plan_free`: no critical point over an interval of \(b\).  The
+  critical points of the loss are the points \(a = B/A\) at the real roots
+  of \(B\,N\), \(N = A'B - 2B'A\), so a piece whose \(b\)-values lie in
+  an interval on which \(B\,N\) keeps one sign holds none.  Every piece
+  reports such an interval (`free_b`: the hull of its \(b\)-values, a little
+  widened) and whether the sign test passed on it (`free`).  This is what
+  turns "an orbit in these cells stays in them until it has passed the last
+  exit rung" into "it passes the last exit rung": a gradient flow cannot stay
+  in a compact set that holds no critical point
+  (`isabelle/Graph_Cell.thy`, `gchain_reach`).  Recorded, not required, and
+  not counted in `tests`.
+
+The pieces are the ladder's certificate: with the model's \(A\) and \(B\) they
+are enough to form every tested curve again and repeat every exact test, and
+they carry nothing of how the proposal was found.  They state no more than
+was tested.  A fan piece says that its two walls are crossed inward and
+descend.  Its rungs are level curves of the loss, which are no tested
+objects: that a level curve joins the two walls with no critical point
+between them is shown only where the piece has a box.  A stretch of fan
+pieces tied by their boxes is what `isabelle/Certificate.thy` checks:
+`scripts/ladder_certificate.py` writes the pieces of a stretch as a file of
+integers, and the checker, compiled once inside Isabelle/HOL, turns an
+accepted file into the theorem that an orbit entering the stretch between its
+walls stays between them down to its last level.  A window (a fan's ends or the
+other chart's exit taken into a graph cell, a graph cell's exit handed to a
+fan) is placed in binary64 and is not an exact join; continuing a graph cell
+in its chart and entering one through an edge are.
+
+The arithmetic of a proposal is part of its definition: IEEE `+ - * /` and
+`sqrt`, each rounded once, no fused multiply-add, lengths as
+`sqrt(x*x + y*y)`, no libm, the coefficient sums by Horner in that arithmetic.
+The file carries the three contraction-off mechanisms of `spong_potential.c`.
+Given the same values from the field's kernels and the stepper, a proposal is
+then the same on every platform, and so is the record of a ladder, since
+everything after the proposal is exact.
+
+A vertex, a loss or a level that is not finite never passes for "nothing left
+to prove": a wall that cannot be read cannot be carried, a ladder vertex where
+the field vanishes gets no seed, and a graph cell on such data is a failed
+cell.  (An unordered comparison let such a wall through the Python script as a
+cell with no arcs and no tests.)
+
+The Python binding is `FencePlan.fan_cell`, `FencePlan.graph_cell` and
+`FencePlan.ladder`, which returns a `spong._native.Ladder` (`advance`, `done`,
+`record`, `pieces`); a fan piece carries its box as `box` (`None` without one)
+and every piece its interval of \(b\) as `free` (`None` where the sign test
+did not pass).
+
+Qualification: `tests/c/test_spong_ladder.c` (C ABI) and
+`tests/test_native_ladder.py`, which keeps the Python implementation these
+functions replaced, in the same arithmetic and with `fractions.Fraction` for
+the graph chart, and requires identical cells and identical records: every
+binary64 value bit for bit, the carried half-width as the same rational.  The
+same file repeats every exact test behind the pieces of a ladder in
+`fractions.Fraction`, with its own polynomial arithmetic and Bernstein sign
+and no call into the backend, and checks the joins that are exact; the boxes
+and their ties are repeated the same way.  The
+users are `scripts/fan_ladder.py` and `scripts/launch_block.py`, which
+marshal a trace, watch the clock and report; they certify nothing.  The join
+where the chart changes inside a run is placed in binary64 and not tested,
+and the start of a launched ladder (which exit edge, which trace vertex) is
+still chosen in `scripts/launch_block.py`.

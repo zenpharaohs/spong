@@ -1,0 +1,772 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1.15in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{tikz}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\sgn}{\operatorname{sign}}
+\newcommand{\an}{a_{\mathrm{n}}}
+\newcommand{\su}{\sigma_u}
+\newcommand{\sA}{\sigma_{\!A}}
+\renewcommand{\labelitemi}{--}
+
+\title{The uphill lemma and the climb test}
+\author{spong project note --- draft for checking}
+\date{22 November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+For the gradient flow of the single-neuron loss $L = C - 2aB(b) + a^2A(b)$,
+an orbit below the roof level $C$ can move \emph{uphill} along the backbone
+potential $u$ only in a region bounded by the $b$-nullcline, and while it
+does so $a^2$ changes at a rate of at least $4A/|A'|$ per unit of $b$. This
+gives a necessary condition, checkable in exact rational arithmetic, for an
+unstable branch to pass from a minimum over the next saddle; when it fails,
+the saddle connection to that saddle and every attachment beyond it are
+excluded without tracing. The case of an unbounded stretch says that no
+orbit escapes past an outermost minimum. This note states and proves these
+facts. Section~\ref{sec:identity} treats the two nullclines symmetrically:
+the drift of the invariant $J$ is exactly proportional to the gap between
+them, which gives a shorter proof of the main inequality.
+Section~\ref{sec:check} lists the steps most worth checking.
+\end{abstract}
+
+\section{Setting}\label{sec:setting}
+
+Notation is that of the main note. The loss is
+\begin{equation}\label{eq:loss}
+  L(a,b) \;=\; C - 2a\,B(b) + a^2 A(b),
+\end{equation}
+with $A$, $B$ real polynomials and $C$ a constant, and we assume throughout
+\begin{quote}
+\textbf{(A)} \quad $A(b) > 0$ for every real $b$.
+\end{quote}
+$A$ has even degree $2d$ with positive leading coefficient and $\deg B \le d$.
+The backbone, the backbone potential and the polynomial $N$ are
+\[
+  a^*(b) = \frac{B(b)}{A(b)}, \qquad
+  u(b) = C - \frac{B(b)^2}{A(b)}, \qquad
+  N = A'B - 2B'A ,
+\]
+so that
+\begin{equation}\label{eq:backbone}
+  L(a,b) = u(b) + A(b)\,\bigl(a - a^*(b)\bigr)^2 , \qquad
+  u' = \frac{B\,N}{A^2} .
+\end{equation}
+The critical points of $L$ are the points $(a^*(b), b)$ with $B(b)N(b) = 0$;
+we call such $b$ \emph{critical values of $b$}.
+
+The descent flow is
+\begin{equation}\label{eq:flow}
+  \dot a = -L_a = 2A(b)\,\bigl(a^*(b) - a\bigr), \qquad
+  \dot b = -L_b = a\,\bigl(2B'(b) - a\,A'(b)\bigr).
+\end{equation}
+An \emph{orbit} is a solution of \eqref{eq:flow} on an interval of time. No
+completeness is assumed: every statement concerns an orbit on an interval on
+which it is defined. $L$ is non-increasing along orbits, strictly decreasing
+except at critical points.
+
+Where $A'(b) \neq 0$ we write $\an(b) = 2B'(b)/A'(b)$ for the
+\emph{$b$-nullcline}. Then
+\begin{equation}\label{eq:null}
+  \dot b = -a\,A'(b)\,\bigl(a - \an(b)\bigr), \qquad
+  a^*(b) - \an(b) = \frac{N(b)}{A(b)\,A'(b)} .
+\end{equation}
+On the backbone, $\dot b = a^*(2B' - a^*A') = -BN/A^2 = -u'$: the backbone
+itself always drifts downhill in $u$.
+
+\section{Below the roof}\label{sec:roof}
+
+Let $\Omega = \{L < C\}$.
+
+\begin{lemma}\label{lem:roof}
+\begin{enumerate}
+\item[(i)] $\Omega = \{(a,b) : B(b) \neq 0$ and $a$ lies strictly between $0$
+  and $2a^*(b)\}$.
+\item[(ii)] $\Omega$ is forward invariant.
+\item[(iii)] Along an orbit in $\Omega$, $\sgn a$ and $\sgn B(b)$ are
+  constant and equal. In particular $b$ stays in a single connected component
+  of $\{B \neq 0\}$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(i) Since $A > 0$,
+\[
+  \frac{L - C}{A} \;=\; a\,\Bigl(a - \frac{2B}{A}\Bigr) \;=\; a\,\bigl(a - 2a^*(b)\bigr),
+\]
+which is negative exactly when $a$ lies strictly between $0$ and $2a^*(b)$;
+that requires $a^*(b) \neq 0$, i.e.\ $B(b) \neq 0$. (ii) $L$ is non-increasing along orbits.
+(iii) By (i) neither $a$ nor $B(b)$ vanishes on the orbit, so both have
+constant sign by continuity, and by (i) $a$ has the sign of $a^*$, which is
+that of $B$.
+\end{proof}
+
+We call a connected component of $\{B \neq 0\}$ a \emph{$B$-interval}. The
+set of values of $b$ taken on an orbit in $\Omega$ is an interval, by
+continuity, and by (iii) it lies inside a single $B$-interval. Throughout,
+$J$ denotes that whole $B$-interval, which is in general larger than the set
+of values the orbit takes: the results below are about which parts of $J$
+the orbit can \emph{not} reach.
+
+\paragraph{Normalisation.} The substitution $(a, B) \mapsto (-a, -B)$ leaves
+$L$, $A$, $u$, $N^2$, the sign of $u'$ and the flow unchanged (it is $f
+\mapsto -f$). Hence for an orbit in $\Omega$ we may and do assume
+\begin{quote}
+\textbf{(N)} \quad $a > 0$ along the orbit and $B > 0$ on its $B$-interval
+$J$.
+\end{quote}
+Under (N), $a^* > 0$ on $J$ and, by \eqref{eq:backbone},
+$\sgn u' = \sgn N$ on $J$.
+
+\paragraph{Unstable branches are in scope.} If $s$ is a saddle with critical
+value $u_s = u(b_s)$ and $\gamma$ is an orbit with $\gamma(t) \to s$ as
+$t \to -\infty$, $\gamma \not\equiv s$, then $L(\gamma(t)) < u_s \le C$ for
+all $t$, so $\gamma$ lies in $\Omega \cap \{L < u_s\}$.
+
+\section{Gates}\label{sec:gates}
+
+\begin{lemma}[Gates]\label{lem:gates}
+Assume \textup{(N)}. Let $r \in J$ with $N(r) \neq 0$, and let
+$\sigma = \sgn u'(r)$.
+\begin{enumerate}
+\item[(i)] If $B'(r) = 0$, then $A'(r) \neq 0$, $\sigma = \sgn A'(r)$, and
+  $\dot b = -a^2 A'(r)$ at every point $(a, r)$.
+\item[(ii)] If $A'(r) = 0$, then $B'(r) \neq 0$, $\sigma = -\sgn B'(r)$, and
+  $\dot b = 2a\,B'(r)$ at every point $(a, r)$.
+\end{enumerate}
+In either case $\sgn \dot b = -\sigma$ at every point of the line $b = r$
+with $a > 0$. Consequently, if $\gamma$ is an orbit in $\Omega$ with
+$\sigma\,(b(t_1) - r) < 0$, then $\sigma\,(b(t) - r) < 0$ for all $t \ge t_1$.
+\end{lemma}
+
+\begin{proof}
+(i) $N(r) = A'(r)B(r) \neq 0$, so $A'(r) \neq 0$ and
+$u'(r) = B(r)^2A'(r)/A(r)^2$. (ii) $N(r) = -2B'(r)A(r) \neq 0$, so
+$B'(r) \neq 0$ and $u'(r) = -2B(r)B'(r)/A(r)$, whose sign is $-\sgn B'(r)$
+because $B(r) > 0$. The formulas for $\dot b$ are \eqref{eq:flow}.
+
+For the last statement, suppose $b(t_2) = r$ for a first time $t_2 > t_1$.
+Then $\sigma(b(t) - r) < 0$ on $[t_1, t_2)$ and vanishes at $t_2$, so its
+derivative $\sigma\,\dot b(t_2)$ is $\ge 0$. But $a(t_2) > 0$, so
+$\dot b(t_2) \neq 0$ and $\sgn \dot b(t_2) = -\sigma$, that is
+$\sigma\,\dot b(t_2) < 0$. Contradiction.
+\end{proof}
+
+So if $z$ is a real root of $A'$ or of $B'$ that is not a critical value of
+$b$, the line $b = z$ is crossed by every orbit below the roof in the same
+direction, and that direction is the one of \emph{decreasing} $u$.
+
+\section{The uphill set}\label{sec:uphill}
+
+Assume (N). Fix an open interval $I \subset J$ on which $N$ and $A'$ have no
+zero, and put
+\[
+  \su = \sgn u' = \sgn N, \qquad \sA = \sgn A' \qquad \text{on } I .
+\]
+We call the direction $\su$ along the $b$-axis \emph{uphill}. Let
+$S = \{(a,b) : b \in I,\ a > 0\}$ and define the \emph{uphill set}
+\[
+  U \;=\; \{(a,b) \in S : \su\,\dot b > 0\}.
+\]
+
+\begin{lemma}[Shape of $U$]\label{lem:shape}
+By \eqref{eq:null}, $(a,b) \in S$ lies in $U$ iff
+$\su\sA\,(a - \an(b)) < 0$. Moreover:
+\begin{itemize}
+\item \textup{Type 1}, $\su\sA = +1$: \ $U = \{b \in I,\ 0 < a < \an(b)\}$,
+  and $\an < a^*$ on $I$.
+\item \textup{Type 2}, $\su\sA = -1$: \ $U = \{b \in I,\ a > \an(b)\}$,
+  and $\an > a^* > 0$ on $I$.
+\end{itemize}
+In both types, every $(a,b) \in U$ satisfies
+\begin{equation}\label{eq:further}
+  |a - a^*(b)| \;>\; |a - \an(b)| \;>\; 0 .
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+$\su\,\dot b = -\su\sA\,a\,|A'|\,(a - \an)$ and $a > 0$. By
+\eqref{eq:null}, $a^* - \an = N/(AA')$ has the sign $\su\sA$. In type~1,
+$0 < a < \an < a^*$ gives $a^* - a > \an - a > 0$. In type~2,
+$a > \an > a^*$ gives $a - a^* > a - \an > 0$.
+\end{proof}
+
+In type~1 the fibre of $U$ over $b$ is empty wherever $\an(b) \le 0$; this is
+allowed. Figure~\ref{fig:types} shows the two configurations.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[scale=0.92, >=stealth]
+  % ---------------- type 1 ----------------
+  \begin{scope}
+    \fill[gray!25] (0,0) -- plot[smooth] coordinates {(0,0.75) (1.5,0.85) (3,1.0) (4.5,1.2) (6,1.45)} -- (6,0) -- cycle;
+    \draw[->] (0,0) -- (6.4,0) node[right] {$b$};
+    \draw[->] (0,0) -- (0,3.6) node[above] {$a$};
+    \draw[thick] plot[smooth] coordinates {(0,0.75) (1.5,0.85) (3,1.0) (4.5,1.2) (6,1.45)} node[right] {$\an$};
+    \draw[thick, dashed] plot[smooth] coordinates {(0,1.5) (1.5,1.6) (3,1.75) (4.5,1.95) (6,2.2)} node[right] {$a^*$};
+    \draw[dotted, thick] plot[smooth] coordinates {(0,3.0) (1.5,3.2) (3,3.5)} node[right] {$2a^*$};
+    \node at (3,0.4) {$U$};
+    \draw[->] (1.0,0.25) -- (1.45,0.55);
+    \draw[->] (4.6,0.45) -- (5.05,0.75);
+    \draw[->] (2.2,0.93) -- (2.2,1.33);
+    \draw[->] (3.9,1.35) -- (3.5,1.65);
+    \draw[->] (2.0,2.6) -- (1.6,2.25);
+    \node[below] at (3,-0.15) {Type 1: \ $\su\sA = +1$, uphill to the right};
+  \end{scope}
+  % ---------------- type 2 ----------------
+  \begin{scope}[xshift=8.3cm]
+    \fill[gray!25] plot[smooth] coordinates {(0,1.9) (1.5,1.8) (3,1.65) (4.5,1.45) (6,1.2)} -- (6,3.3) -- (0,3.3) -- cycle;
+    \draw[->] (0,0) -- (6.4,0) node[right] {$b$};
+    \draw[->] (0,0) -- (0,3.6) node[above] {$a$};
+    \draw[thick] plot[smooth] coordinates {(0,1.9) (1.5,1.8) (3,1.65) (4.5,1.45) (6,1.2)} node[right] {$\an$};
+    \draw[thick, dashed] plot[smooth] coordinates {(0,1.1) (1.5,1.0) (3,0.85) (4.5,0.7) (6,0.5)} node[right] {$a^*$};
+    \node at (3,2.7) {$U$};
+    \draw[->] (1.0,2.9) -- (1.45,2.6);
+    \draw[->] (4.6,2.4) -- (5.05,2.1);
+    \draw[->] (2.2,1.72) -- (2.2,1.32);
+    \draw[->] (3.9,1.15) -- (3.5,0.9);
+    \draw[->] (2.0,0.3) -- (1.6,0.6);
+    \node[below] at (3,-0.15) {Type 2: \ $\su\sA = -1$, uphill to the right};
+  \end{scope}
+\end{tikzpicture}
+\caption{The uphill set $U$ (shaded), drawn with $\su = +1$. Solid: the
+$b$-nullcline $\an$. Dashed: the backbone $a^*$. Dotted (type~1): the edge
+$2a^*$ of $\Omega$. Arrows show the direction of the flow. On the nullcline
+the velocity is vertical and points out of $U$.}\label{fig:types}
+\end{figure}
+
+\begin{lemma}[Cost of going uphill]\label{lem:cost}
+Let $\omega(b) = 4A(b)/|A'(b)|$ for $b \in I$. At every point of $U$,
+\[
+  \Bigl|\frac{d}{dt}\,a^2\Bigr| \;\ge\; \omega(b)\,|\dot b| ,
+\]
+and $\frac{d}{dt}a^2$ is positive in type~1 and negative in type~2.
+\end{lemma}
+
+\begin{proof}
+$\frac{d}{dt}a^2 = 2a\dot a = 4aA\,(a^* - a)$, while by \eqref{eq:null}
+$\omega\,|\dot b| = (4A/|A'|)\cdot a\,|A'|\,|a - \an| = 4aA\,|a - \an|$.
+Now use \eqref{eq:further}. The sign is that of $a^* - a$: positive in
+type~1, negative in type~2.
+\end{proof}
+
+\begin{lemma}[The nullcline is a one-way boundary]\label{lem:oneway}
+Let $\gamma$ be an orbit with $\gamma(t) \in S$ for $t \in [t_1, t_2]$ and
+$\gamma(t_1) \notin U$. Then $\gamma(t) \notin U$ for every
+$t \in [t_1, t_2]$, and consequently $\su\,b(t)$ is non-increasing on
+$[t_1, t_2]$.
+\end{lemma}
+
+\begin{proof}
+Let $\varphi(t) = \su\sA\,\bigl(a(t) - \an(b(t))\bigr)$, so that on $S$,
+$\gamma(t) \in U$ iff $\varphi(t) < 0$. If $\varphi(t) = 0$ then
+$a = \an(b)$, hence $\dot b = 0$ by \eqref{eq:null}, and therefore
+\[
+  \dot\varphi \;=\; \su\sA\,\dot a
+  \;=\; \su\sA\cdot 2A\,(a^* - \an)
+  \;=\; \su\sA\,\frac{2N}{A'} \;=\; \frac{2|N|}{|A'|} \;>\; 0 .
+\]
+So $\varphi$ is strictly increasing through each of its zeros.
+
+Suppose $\gamma(t) \in U$ for some $t \in (t_1, t_2]$ and let
+$t^* = \inf\{t \in [t_1, t_2] : \varphi(t) < 0\}$. Since
+$\varphi(t_1) \ge 0$ and $\{\varphi < 0\}$ is open, $\varphi(t^*) \ge 0$;
+since $t^*$ is a limit of times with $\varphi < 0$, $\varphi(t^*) \le 0$. So
+$\varphi(t^*) = 0$ and $\dot\varphi(t^*) > 0$, whence $\varphi > 0$ on
+$(t^*, t^* + \varepsilon)$ for some $\varepsilon > 0$. That contradicts the
+definition of $t^*$ as an infimum.
+
+Finally, on $S \setminus U$ we have $\su\,\dot b \le 0$ by definition of $U$.
+\end{proof}
+
+\section{The chain theorem}\label{sec:chain}
+
+For $x, y \in I$ let
+\[
+  W(x,y) \;=\; \Bigl|\int_x^y \omega(b)\,db\Bigr|
+        \;=\; \Bigl|\int_x^y \frac{4A(b)}{|A'(b)|}\,db\Bigr| .
+\]
+
+\begin{theorem}[Chain inequalities]\label{thm:chain}
+Assume \textup{(N)} and let $I$, $\su$, $\sA$, $U$ be as in
+Section~\ref{sec:uphill}. Let $x_0, \dots, x_n \in I$, $n \ge 1$, be ordered
+uphill: $\su\,(x_k - x_{k-1}) > 0$. Let $\gamma : [t_0, T] \to \Omega$ be an
+orbit, with $b$ in $J$, such that
+\[
+  \su\,\bigl(b(t_0) - x_0\bigr) \le 0 \qquad\text{and}\qquad b(T) = x_n .
+\]
+Then there are times $t_0 \le \tau_0 < \tau_1 < \dots < \tau_n \le T$ with
+$b(\tau_k) = x_k$, such that $\gamma(t) \in U$ for $\tau_0 < t < \tau_n$, and
+for all $0 \le i < j \le n$:
+\begin{align*}
+  \text{type 1:}\quad & W(x_i, x_j) \le a(\tau_j)^2 - a(\tau_i)^2,
+     && 0 < a(\tau_k) \le \an(x_k) \ \text{ for all } k; \\
+  \text{type 2:}\quad & W(x_i, x_j) \le a(\tau_i)^2 - a(\tau_j)^2,
+     && a(\tau_k) \ge \an(x_k) \ \text{ for all } k.
+\end{align*}
+\end{theorem}
+
+\begin{proof}
+\emph{Step 1: the last traversal.} Let $\tau_n$ be the first time in
+$[t_0, T]$ with $b = x_n$, and let $\tau_0$ be the last time in
+$[t_0, \tau_n]$ with $b = x_0$. Both exist: $\su\,b(t_0) \le \su\,x_0 <
+\su\,x_n = \su\,b(T)$ and $b$ is continuous. For $\tau_0 < t < \tau_n$ we
+have $\su\,x_0 < \su\,b(t) < \su\,x_n$: the upper inequality because
+$\tau_n$ is the first time at $x_n$, the lower because $\tau_0$ is the last
+time at $x_0$ before $\tau_n$ and $b$ would otherwise have to return to
+$x_0$ on its way to $x_n$. In particular $\gamma(t) \in S$ on
+$[\tau_0, \tau_n]$.
+
+\emph{Step 2: the traversal lies in $U$.} Suppose $\gamma(t_1) \notin U$ for
+some $t_1 \in (\tau_0, \tau_n)$. By Lemma~\ref{lem:oneway} on
+$[t_1, \tau_n]$, $\su\,b$ is non-increasing there, so
+$\su\,b(\tau_n) \le \su\,b(t_1) < \su\,x_n$, contradicting
+$b(\tau_n) = x_n$. Hence $\gamma(t) \in U$ for all $t \in (\tau_0, \tau_n)$.
+
+\emph{Step 3: the intermediate nodes.} On $(\tau_0, \tau_n)$, $\su\,\dot b >
+0$, so $b$ is strictly monotone and takes each value $x_k$, $0 < k < n$,
+exactly once, at a time $\tau_k$, with $\tau_0 < \tau_1 < \dots < \tau_n$.
+
+\emph{Step 4: the inequalities.} Fix $i < j$. By Lemma~\ref{lem:cost},
+$\frac{d}{dt}a^2$ has constant sign on $(\tau_i, \tau_j)$ and
+\[
+  \bigl|a(\tau_j)^2 - a(\tau_i)^2\bigr|
+  = \int_{\tau_i}^{\tau_j} \Bigl|\frac{d}{dt}a^2\Bigr|\,dt
+  \;\ge\; \int_{\tau_i}^{\tau_j} \omega(b(t))\,|\dot b(t)|\,dt
+  = W(x_i, x_j),
+\]
+the last step being the change of variable $b = b(t)$, valid because $b$ is
+strictly monotone on $[\tau_i, \tau_j]$. The sign of
+$a(\tau_j)^2 - a(\tau_i)^2$ is positive in type~1 and negative in type~2.
+
+For $0 < k < n$, $\gamma(\tau_k) \in U$, which gives $0 < a(\tau_k) <
+\an(x_k)$ in type~1 and $a(\tau_k) > \an(x_k)$ in type~2. For $k = 0$ and
+$k = n$, $\gamma(\tau_k)$ is a limit of points of $U$, which gives the same
+inequalities non-strictly; and $a(\tau_k) > 0$ because $\gamma \subset
+\Omega$.
+\end{proof}
+
+When the orbit also lies below a level $c$, its $a$-coordinate over each
+$b$ is confined by \eqref{eq:backbone}. For $b$ with $u(b) < c$ put
+\[
+  \rho_c(b) = \sqrt{\frac{c - u(b)}{A(b)}}, \qquad
+  a_-(b) = \max\bigl(0,\ a^*(b) - \rho_c(b)\bigr), \qquad
+  a_+(b) = a^*(b) + \rho_c(b).
+\]
+
+\begin{corollary}[Exclusion criteria]\label{cor:exclusion}
+In the setting of Theorem~\ref{thm:chain}, suppose in addition that
+$L(\gamma(t)) < c$ for all $t \in [t_0, T]$. Then $u(x_k) < c$ and
+$a_-(x_k) < a(\tau_k) < a_+(x_k)$ for every $k$, and therefore \emph{none}
+of the following holds:
+\begin{enumerate}
+\item[\textup{(E0)}] $u(x_k) \ge c$ for some $k$;
+\item[\textup{(E1)}] type 1 and $\an(x_k) \le a_-(x_k)$ for some $k$;
+\item[\textup{(E2)}] type 1 and $W(x_i, x_j) > \an(x_j)^2 - a_-(x_i)^2$ for
+  some $i < j$;
+\item[\textup{(E1$'$)}] type 2 and $\an(x_k) \ge a_+(x_k)$ for some $k$;
+\item[\textup{(E2$'$)}] type 2 and $W(x_i, x_j) > a_+(x_i)^2 - \an(x_j)^2$
+  for some $i < j$.
+\end{enumerate}
+Equivalently: if one of \textup{(E0)--(E2$'$)} holds for the nodes
+$x_0, \dots, x_n$ and the level $c$, then no orbit in
+$\Omega \cap \{L < c\}$ that is at some time weakly on the downhill side of
+$x_0$ ever reaches $x_n$ afterwards.
+\end{corollary}
+
+\begin{proof}
+By \eqref{eq:backbone}, $L < c$ at $(a, b)$ means $A(a - a^*)^2 < c - u(b)$,
+so $u(b) < c$ and $|a - a^*(b)| < \rho_c(b)$; with $a > 0$ this is
+$a_-(b) < a < a_+(b)$. Apply it at $\gamma(\tau_k)$.
+
+(E1): $a_-(x_k) < a(\tau_k) \le \an(x_k)$. (E2): $W(x_i,x_j) \le
+a(\tau_j)^2 - a(\tau_i)^2 \le \an(x_j)^2 - a_-(x_i)^2$, using
+$0 \le a_-(x_i) < a(\tau_i)$ and $0 < a(\tau_j) \le \an(x_j)$. (E1$'$):
+$\an(x_k) \le a(\tau_k) < a_+(x_k)$. (E2$'$): $W(x_i,x_j) \le a(\tau_i)^2 -
+a(\tau_j)^2 \le a_+(x_i)^2 - \an(x_j)^2$, using $0 < a(\tau_i) < a_+(x_i)$
+and $a(\tau_j) \ge \an(x_j) > 0$.
+\end{proof}
+
+\section{Evaluating the criteria exactly}\label{sec:exact}
+
+Nothing in Corollary~\ref{cor:exclusion} refers to a critical point. When
+$A$, $B$, $C$ have rational coefficients and the nodes $x_k$ are rational,
+$\an(x_k)$, $a^*(x_k)$, $u(x_k)$ and $A(x_k)$ are rational numbers. Three
+substitutions keep every comparison exact and only weaken the test:
+
+\begin{itemize}
+\item \emph{The level.} Any $\bar c \ge c$ may replace $c$, since
+  $\{L < c\} \subset \{L < \bar c\}$. For a branch leaving a saddle $s$ one
+  takes a rational $\bar c \ge u_s$; for a roof saddle, $\bar c = C$.
+\item \emph{The square root.} Replace $\rho_{\bar c}(x_k)$ by a rational
+  $\bar\rho_k \ge \rho_{\bar c}(x_k)$. Then $\bar a_- = \max(0, a^* -
+  \bar\rho) \le a_-$ and $\bar a_+ = a^* + \bar\rho \ge a_+$, so each of
+  \textup{(E1)--(E2$'$)} with $\bar a_\pm$ implies the same criterion with
+  $a_\pm$.
+\item \emph{The integral.} Replace $W(x_i, x_j)$ by any lower bound.
+  Lemma~\ref{lem:cell} gives one per cell $[x_{k-1}, x_k]$; if $P_k$ is the
+  sum of the cell bounds up to $x_k$, then $P_j - P_i \le W(x_i, x_j)$.
+\end{itemize}
+
+With these, (E2) reads $P_j - \an(x_j)^2 > P_i - \bar a_-(x_i)^2$ for some
+$i < j$, and (E2$'$) reads $P_j + \an(x_j)^2 > P_i + \bar a_+(x_i)^2$ for
+some $i < j$. Each is decided in one pass over the nodes by keeping the
+running minimum of the right-hand side.
+
+\begin{lemma}[Cell bound]\label{lem:cell}
+Let $[l, r] \subset I$ have width $h$ and midpoint $m$, and let
+$K \ge \sup_{[l,r]} |A''|$. Put $D = |A'(m)| + \tfrac{h}{2}K$. Then
+\[
+  \int_l^r \omega(b)\,db \;\ge\; h\cdot\max\Bigl(0,\
+      \frac{4\,\bigl(A(m) - \tfrac{h}{2}D\bigr)}{D}\Bigr).
+\]
+\end{lemma}
+
+\begin{proof}
+For $x \in [l, r]$, $|x - m| \le h/2$, so by the mean value theorem
+$|A'(x)| \le |A'(m)| + \tfrac{h}{2}K = D$ and then
+$A(x) \ge A(m) - \tfrac{h}{2}D$. Hence $\omega(x) = 4A(x)/|A'(x)| \ge
+4(A(m) - \tfrac{h}{2}D)/D$ whenever the right side is positive, and
+$\omega > 0$ always.
+\end{proof}
+
+In the implementation $K$ is an interval-Horner enclosure of $A''$ on the
+cell in rational arithmetic, the nodes are dyadic, and each cell bound is
+rounded down to a multiple of $2^{-128}$.
+
+\section{Unstable branches: the climb test}\label{sec:climb}
+
+Let $s$ be a saddle with $b$-coordinate $b_s$ and critical value $u_s$, and
+let $\gamma$ be an unstable branch of $s$: an orbit with $\gamma(t) \to s$
+as $t \to -\infty$, $\gamma \not\equiv s$. Then $L(\gamma(t)) < u_s$ for all
+$t$. Since $L(a, b_s) \ge u(b_s) = u_s$ for every $a$, the branch never
+meets the line $b = b_s$: there is $\delta \in \{+1, -1\}$ with
+$\delta\,(b(t) - b_s) > 0$ for all $t$. We say the branch \emph{leaves in
+the direction $\delta$}.
+
+\begin{theorem}[Climb test]\label{thm:climb}
+Let $\gamma$ be an unstable branch of the saddle $s$ leaving in the
+direction $\delta$. Let $b_m$ and $b_{s'}$ be consecutive critical values of
+$b$ with
+\[
+  \delta\,(b_m - b_s) > 0, \qquad \delta\,(b_{s'} - b_m) > 0,
+\]
+such that $\delta\,u' > 0$ on the open interval $K$ between them (so $m$ is
+a minimum of $u$ and $u$ rises from $m$ to $s'$). Suppose one of the
+following.
+\begin{enumerate}
+\item[\textup{(a)}] $K$ contains a zero $r$ of $A'$ or of $B'$.
+\item[\textup{(b)}] There are an interval $I \subset K$ free of zeros of
+  $A'$, nodes $x_0, \dots, x_n \in I$ ordered in the direction $\delta$, and
+  a number $c \ge u_s$, for which one of \textup{(E0)--(E2$'$)} holds, the
+  type being that of $I$ with $\su = \delta$.
+\end{enumerate}
+Here $a^*$ and $\an$ are those of the normalised problem, that is,
+multiplied by $\sgn B$ on $K$. Then $\delta\,b(t) < \delta\,r$ in case
+\textup{(a)} and
+$\delta\,b(t) < \delta\,x_n$ in case \textup{(b)}, for all $t$. In
+particular $\gamma$ does not converge to $s'$, nor to any critical point $p$
+with $\delta\,(b_p - b_{s'}) \ge 0$: there is no saddle connection from $s$
+to $s'$, and the branch attaches to nothing beyond $s'$.
+\end{theorem}
+
+\begin{proof}
+$B$ and $N$ have no zero on $K$, because $b_m$ and $b_{s'}$ are consecutive
+critical values. If $K$ is not contained in the $B$-interval $J$ of $\gamma$
+then $b(t)$ never enters $K$ at all (Lemma~\ref{lem:roof}) and there is
+nothing to prove. Otherwise normalise by (N); on $K$, $\sgn u' = \delta$.
+
+(a) $N(r) \neq 0$ and $\sgn u'(r) = \delta$. Fix any time $t$. As
+$\tau \to -\infty$, $b(\tau) \to b_s$ and $\delta\,(b_s - r) < 0$, so there
+is $t_1 < t$ with $\delta\,(b(t_1) - r) < 0$, and Lemma~\ref{lem:gates}
+gives $\delta\,(b(t) - r) < 0$.
+
+(b) $I$ is an interval of the kind used in Section~\ref{sec:uphill}, with
+$\su = \delta$. Fix any time $t$ and choose $t_0 < t$ with
+$\delta\,(b(t_0) - x_0) < 0$, which is possible because $b(\tau) \to b_s$ as
+$\tau \to -\infty$ and $\delta\,(b_s - x_0) < 0$. If
+$\delta\,b(t) \ge \delta\,x_n$, then $b(T) = x_n$ for some
+$T \in (t_0, t]$. The orbit $\gamma|_{[t_0,T]}$
+lies in $\Omega \cap \{L < u_s\} \subset \Omega \cap \{L < c\}$, so
+Corollary~\ref{cor:exclusion} says none of (E0)--(E2$'$) holds: a
+contradiction.
+
+For the last statement: a critical point $p$ with
+$\delta\,(b_p - b_{s'}) \ge 0$ has $\delta\,b_p > \delta\,x_n$ (resp.\
+$> \delta\,r$), so $b(t)$ cannot converge to $b_p$.
+\end{proof}
+
+\begin{remark}
+In case (b) the nodes need not reach the critical points. Any nodes inside
+$K$ give a valid test, and discarding part of $K$ can only weaken it, since
+$\omega > 0$. This is what allows rational nodes strictly inside the
+isolating intervals of $b_m$ and $b_{s'}$.
+\end{remark}
+
+\section{The unbounded stretch}\label{sec:end}
+
+\begin{theorem}[No escape past an outermost minimum]\label{thm:end}
+Suppose the largest critical value of $b$ is $b_m$ and $u' > 0$ on
+$(b_m, \infty)$. Let $\beta > b_m$ exceed every real root of $A'$ and be
+such that
+\begin{equation}\label{eq:beta}
+  4d\,A(b) \;\ge\; b\,A'(b) \qquad\text{for all } b \ge \beta ;
+\end{equation}
+such $\beta$ exists. Let $\gamma$ be an orbit in $\Omega$, defined for
+$t \ge t_0$ on its interval of existence, with $b(t_0) > b_m$. Put
+$x_0 = \max(b(t_0), \beta)$ and $S = \sup_{b \ge x_0} |a^*(b)|$. Then for
+all $t \ge t_0$,
+\[
+  b(t)^2 \;<\; x_0^2 + 2d\,S^2 \qquad\text{or}\qquad b(t) \le x_0 .
+\]
+The mirror statement holds at $-\infty$ when the smallest critical value is
+a minimum of $u$.
+\end{theorem}
+
+\begin{proof}
+The polynomial $4dA - bA'$ has leading coefficient $(4d - 2d)\alpha =
+2d\alpha > 0$, where $\alpha > 0$ is that of $A$; so \eqref{eq:beta} holds
+for large $b$, and $A' > 0$ beyond its largest root. $S$ is finite because
+$\deg B < \deg A$.
+
+$(b_m, \infty)$ contains no zero of $BN$, so it lies in one $B$-interval
+$J$. Since $b(t_0) > b_m$, this is the $B$-interval of $\gamma$, and
+$\gamma$ stays over $J$ by Lemma~\ref{lem:roof}; normalise by (N). Let
+$I = (\beta_0, \infty)$ with $\beta_0 = \max(b_m, \text{largest root of }
+A')$. On $I$, $\su = +1$ and $\sA = +1$: type~1.
+
+Suppose $b(T) = X > x_0$ for some $T > t_0$. Apply
+Theorem~\ref{thm:chain} with the two nodes $x_0 < X$ (note $x_0 \in I$ and
+$b(t_0) \le x_0$):
+\[
+  W(x_0, X) \;\le\; a(\tau_1)^2 - a(\tau_0)^2 \;<\; \an(X)^2 \;<\; a^*(X)^2
+  \;\le\; S^2 .
+\]
+By \eqref{eq:beta}, $\omega = 4A/A' \ge b/d$ on $[x_0, X]$, so
+$W(x_0, X) \ge (X^2 - x_0^2)/(2d)$. Hence $X^2 < x_0^2 + 2d\,S^2$.
+\end{proof}
+
+\begin{corollary}[The funnel branch is a capture]\label{cor:funnel}
+Let $s$ be a saddle and suppose that the only critical value of $b$ larger
+than $b_s$ is $b_m$, a minimum of $u$. Then the unstable branch of $s$
+leaving in the direction $+1$ converges to the minimum $m$.
+\end{corollary}
+
+\begin{proof}
+Since $m$ is a minimum of $u$ and $u'$ has no zero beyond $b_m$, $u' > 0$ on
+$(b_m, \infty)$, and $b_m$ is the largest critical value of $b$. On the
+branch $b(t) > b_s$ (Section~\ref{sec:climb}), and $b(t)$ is bounded above:
+once $b(t_0) > b_m$ this is Theorem~\ref{thm:end}, and if $b$ never exceeds
+$b_m$ it is trivial. By Lemma~\ref{lem:roof}, $a$ lies between $0$ and
+$2a^*(b)$, which is bounded on a bounded $b$-interval. So the branch is
+bounded, exists for all time, and has a non-empty connected $\omega$-limit
+set consisting of critical points, because $L$ decreases strictly off the
+critical set. The critical set is finite, so the branch converges to a
+single critical point $p$, with $L(p) < u_s$ and $b_p \ge b_s$. Then
+$p \neq s$, so $b_p > b_s$, and $p = m$.
+\end{proof}
+
+\section{Both nullclines: an exact identity}\label{sec:identity}
+
+The $a$-nullcline of \eqref{eq:flow} is the backbone $a = a^*(b)$. The
+$b$-nullcline is $\{a = 0\} \cup \{a = \an(b)\}$. The two meet exactly at
+the critical points: $\an = a^*$ iff $N = 0$ by \eqref{eq:null}, and the
+line $a = 0$ meets the backbone iff $B = 0$. The critical points appear in
+the same order, that of $b$, along both.
+
+Let $w = a - a^*(b)$ and $v = a - \an(b)$ be the signed distances, in $a$,
+from the two nullclines. Where $A' \neq 0$ the flow and the dissipation of
+$L$ are
+\begin{equation}\label{eq:sym}
+  \dot a = -2A\,w, \qquad \dot b = -a\,A'\,v, \qquad
+  \dot L = -(2A\,w)^2 - (a\,A'\,v)^2 .
+\end{equation}
+
+\begin{proposition}[Drift of $J$]\label{prop:drift}
+Let $I$ be an open interval on which $A' \neq 0$, let $\Phi$ be an
+antiderivative of $4A/A'$ on $I$, and put $\Lambda(a,b) = a^2 - \Phi(b)$.
+Along every orbit, while $b \in I$,
+\begin{equation}\label{eq:drift}
+  \dot\Lambda \;=\; \frac{4a\,N}{A'} \;=\; 4aA\,\bigl(a^* - \an\bigr)
+  \;=\; 4aA\,(v - w).
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+By \eqref{eq:flow}, $\frac{d}{dt}a^2 = 2a\dot a = 4aB - 4a^2A$ and
+$\frac{d}{dt}\Phi(b) = (4A/A')\,\dot b = 8aAB'/A' - 4a^2A$. Subtracting,
+$\dot\Lambda = 4a\,(A'B - 2AB')/A' = 4aN/A'$. The other two forms are
+\eqref{eq:null}.
+\end{proof}
+
+$\Lambda$ is twice the invariant $J$ of the stable tails. It is conserved
+exactly where the two nullclines coincide, and otherwise it drifts at a rate
+proportional to the gap between them. $L$ dissipates by the squared
+distances to the nullclines; $\Lambda$ drifts by their difference.
+
+Under (N), on an interval $I$ as in Section~\ref{sec:uphill}, $a > 0$ and
+$\sgn(N/A') = \su\sA$, so \eqref{eq:drift} says: along \emph{every} orbit
+below the roof, over the whole strip $S$ and not only in $U$,
+\begin{quote}
+in type 1 (backbone above the $b$-nullcline) $\Lambda$ is strictly
+increasing; \\
+in type 2 ($b$-nullcline above the backbone) $\Lambda$ is strictly
+decreasing.
+\end{quote}
+This gives the chain inequalities at once.
+
+\begin{proposition}[Chain inequality, second proof]\label{prop:chain2}
+Assume \textup{(N)} and let $I$, $\su$, $\sA$ be as in
+Section~\ref{sec:uphill}. Let $x, y \in I$ with $\su\,(y - x) > 0$, and let
+$\gamma : [t_0, T] \to \Omega$ be an orbit, with $b$ in $J$, such that
+$\su\,(b(t_0) - x) \le 0$ and $b(T) = y$. Let $\tau_y$ be the first time in
+$[t_0, T]$ with $b = y$ and $\tau_x$ the last time in $[t_0, \tau_y]$ with
+$b = x$. Then
+\begin{align*}
+  \text{type 1:}\quad & W(x, y) \le a(\tau_y)^2 - a(\tau_x)^2,
+     && a(\tau_x) \le \an(x), \quad a(\tau_y) \le \an(y); \\
+  \text{type 2:}\quad & W(x, y) \le a(\tau_x)^2 - a(\tau_y)^2,
+     && a(\tau_x) \ge \an(x), \quad a(\tau_y) \ge \an(y).
+\end{align*}
+\end{proposition}
+
+\begin{proof}
+As in Step~1 of Theorem~\ref{thm:chain}, $\su\,x < \su\,b(t) < \su\,y$ for
+$\tau_x < t < \tau_y$, so $b(t) \in I$ on $[\tau_x, \tau_y]$. By
+Proposition~\ref{prop:drift}, $\su\sA\,\Lambda(\gamma(t))$ is non-decreasing
+on $[\tau_x, \tau_y]$, hence
+\[
+  \su\sA\,\bigl[a(\tau_y)^2 - a(\tau_x)^2\bigr]
+  \;\ge\; \su\sA\,\bigl[\Phi(y) - \Phi(x)\bigr] \;=\; W(x, y),
+\]
+the last equality because $y - x$ has the sign $\su$ and $\Phi' = 4A/A'$ has
+the sign $\sA$. That is the stated inequality in each type.
+
+On $[\tau_x, \tau_y]$ the function $\su\,b$ is at most $\su\,y$, with
+equality at the right end, so $\su\,\dot b(\tau_y) \ge 0$; and it is at
+least $\su\,x$, with equality at the left end, so
+$\su\,\dot b(\tau_x) \ge 0$. By the first line of Lemma~\ref{lem:shape},
+$\su\,\dot b \ge 0$ at a point with $a > 0$ means
+$\su\sA\,(a - \an) \le 0$.
+\end{proof}
+
+\begin{remark}
+Proposition~\ref{prop:chain2}, applied to each pair of nodes, gives
+Corollary~\ref{cor:exclusion}: \textup{(E2)} and \textup{(E2$'$)} come from
+the inequality together with the fibre bound at $\tau_x$ and the nullcline
+bound at $\tau_y$, and \textup{(E1)}, \textup{(E1$'$)} from the fibre and
+nullcline bounds at one time. This route uses neither
+Lemma~\ref{lem:cost} nor Lemma~\ref{lem:oneway}, nor Steps 2 and 3 of
+Theorem~\ref{thm:chain}. All that remains of the uphill set is this: an
+orbit arriving at a node from the downhill side is, at that moment, on the
+far side of the $b$-nullcline from the backbone.
+\end{remark}
+
+\begin{remark}
+The identity also bounds downhill motion. In type~1, for any two times
+$t_1 < t_2$ between which the orbit stays over $I$,
+$a(t_2)^2 - a(t_1)^2 \ge \Phi(b(t_2)) - \Phi(b(t_1))$, whichever way $b$
+has moved; in type~2 the inequality is reversed.
+\end{remark}
+
+\section{Remarks}\label{sec:remarks}
+
+\begin{remark}[The invariant $J$]
+If $B \equiv 0$ then $N \equiv 0$ and $\Lambda$ is conserved: this is the
+invariant $J = \tfrac12 a^2 - \int 2A/A'\,db$ used for the stable tails.
+Lemma~\ref{lem:cost} is the restriction of Proposition~\ref{prop:drift} to
+the uphill set. $W$ is twice the change of the $b$-part of $J$, whose
+partial-fraction closed form supplies the floating-point proposal that the
+exact test then decides.
+\end{remark}
+
+\begin{remark}[Gates as limiting cases]
+A zero of $B'$ that is not a critical value lies in a type-1 stretch
+(Lemma~\ref{lem:gates}(i)); there $\an = 0$ and (E1) holds at that node for
+every level. At a zero of $A'$, $\omega$ has a non-integrable
+singularity and $W = \infty$. Lemma~\ref{lem:gates} is stated separately
+because it needs no interval $I$ and no level.
+\end{remark}
+
+\begin{remark}[What is not claimed]
+The criteria are necessary conditions for a climb. When none of them holds,
+nothing follows: the branch may or may not pass. Orbits above the roof ---
+in particular stable branches --- are outside the scope, since
+Lemma~\ref{lem:roof} is used throughout.
+\end{remark}
+
+\section{Numerical evidence}\label{sec:evidence}
+
+The exclusions were checked against certified portraits. A \emph{certified
+end} is an unstable-branch termination certified by the existing audit; the
+check is that no certified end lies beyond an excluded climb.
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+ & random, degree $\le 7$ & directed, degree $\le 5$ \\
+\midrule
+cases & 3000 & 399 \\
+unstable branches & 13\,978 & 2004 \\
+certified ends checked & 13\,934 & 1870 \\
+certified ends excluded & 0 & 0 \\
+branches left open by the merge tree & 5068 & 787 \\
+branches left open after exact exclusions & 258 & 26 \\
+candidate connections, merge tree & 2911 & 453 \\
+candidate connections after exact exclusions & 265 & 28 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The inequality of Lemma~\ref{lem:cost} was also read off traced branches:
+on $714\,939$ uphill chords of the random run the smallest ratio
+$|\Delta(a^2)|/(\omega\,|\Delta b|)$ was $1.000000$. In the random run the
+$89$ non-adjacent attachments all occur past a climb that the test does not
+exclude, as they must. The sign of the drift in
+Proposition~\ref{prop:drift} was checked on $29\,198$ chords, in both
+directions of travel, of the traced unstable branches of four zoo portraits:
+the sign of $\Delta(a^2) - \Delta\Phi$ agreed with that of $aN/A'$ on every
+one.
+
+\section{Where to check hardest}\label{sec:check}
+
+\begin{enumerate}
+\item Lemma~\ref{lem:oneway}: the sign of $\dot\varphi$ on the nullcline,
+  and the infimum argument. Everything in Theorem~\ref{thm:chain} rests on
+  an orbit being unable to enter $U$ through the nullcline.
+\item Theorem~\ref{thm:chain}, Steps 1 and 2: that the last traversal from
+  $x_0$ to $x_n$ stays over $[x_0, x_n]$ and therefore inside $U$.
+\item Lemma~\ref{lem:shape} in type 2: that $\an > a^*$ there, which is what
+  makes \eqref{eq:further} hold above the nullcline.
+\item Corollary~\ref{cor:exclusion}: the strict and non-strict inequalities
+  at the end nodes $k = 0$ and $k = n$, where $\gamma(\tau_k)$ is only in
+  the closure of $U$.
+\item Theorem~\ref{thm:climb}: that the branch really starts on the downhill
+  side of the nodes, and that convergence to $s'$ forces $b$ to reach $x_n$.
+\item Theorem~\ref{thm:end}: the choice of $\beta$ and the bound
+  $\an(X)^2 < a^*(X)^2$.
+\item Section~\ref{sec:identity}, as the shorter route: the computation in
+  Proposition~\ref{prop:drift}, and in Proposition~\ref{prop:chain2} the
+  sign of $\dot b$ at a first arrival and a last departure. If this section
+  is accepted, items 1 and 2 are no longer needed for the main result.
+\end{enumerate}
+
+\end{document}

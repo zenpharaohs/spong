@@ -9,7 +9,7 @@ the escape certificate.  These are two of them.
 import numpy as np
 import pytest
 
-from spong import model, portrait, signature
+from spong import model, portrait, signature, zoo
 
 
 def _regression_model(f, g):
@@ -47,3 +47,37 @@ def test_unstable_box_contains_the_roof_sublevel_set():
     assert b_lo <= display[2] and b_hi >= display[3]
     # And the bound is attained, not merely safe: within a part in 10^3.
     assert hi <= max(display[1], edge.max())*(1 + 1e-3) + 1e-9
+
+
+
+def test_certified_escape_is_not_retraced():
+    """A minimum in the launch component does not make an exit a display
+    exit.  Just below the connection the roof saddles' outward branches pass
+    the outer saddles and escape, with the minimum they missed still in their
+    launch component; the exact merge tree settles those exits, and tracing
+    them again toward the legal b limit cost minutes for nothing."""
+    case = zoo.get_numerical_connection("two-independent-connections")
+    m = case.build("1.28")
+    p = portrait.compute(m, view=case.default_view)
+    top = p.ledger["topology"]
+    assert top["status"] == "certified", top["resolution_reason"]
+    ends = {x["branch"]: x for x in top["unstable_ends"]}
+    skipped = [i for i, b in enumerate(p.branches)
+               if "unstable_box_retrace_skipped" in b.diag]
+    assert len(skipped) == 2
+    for i in skipped:
+        branch = p.branches[i]
+        assert branch.term == "box_exit"
+        assert branch.diag["sublevel_candidate_b"]        # a minimum it missed
+        assert "unstable_box_retrace" not in branch.diag
+        assert abs(abs(branch.diag["saddle_b"]) - 0.4729142401695701) < 1e-9
+        assert ends[i]["kind"] == "infinity_escape" and ends[i]["certified"]
+        assert ends[i]["method"] == "exact_merge_tree_escape"
+        # the first pass, to the display box, and nothing after it
+        assert len(branch.Y) < 100000
+    # above the connection the same branches are captured and nothing is asked
+    q = portrait.compute(case.build("1.34"), view=case.default_view,
+                         _skip_audit=True)
+    assert not any("unstable_box_retrace_skipped" in b.diag for b in q.branches)
+    assert sum(b.kind == "unstable" and b.term == "capture"
+               for b in q.branches) == 6

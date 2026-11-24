@@ -3554,6 +3554,7 @@ static PyObject *native_chord_rejections(PyObject *self, PyObject *args) {
 #include "_native_rheostat.inc"
 #include "_native_analytic_arrival.inc"
 #include "_native_precision_bridge.inc"
+#include "_native_fence.inc"
 
 static PyObject *native_local_solve2(PyObject *self, PyObject *args) {
     (void)self;
@@ -3586,6 +3587,10 @@ static PyMethodDef module_methods[] = {
      "Exact sign of the orientation determinant of three binary64 points."},
     {"segments_cross_exact", native_segments_cross_exact, METH_VARARGS,
      "Exact segment crossing test: 1 cross, 0 no, -1 degenerate."},
+    {"polynomial_sign_unit", native_polynomial_sign_unit, METH_VARARGS,
+     "polynomial_sign_unit(coefficients, max_depth=10): exact sign on [0, 1] "
+     "of an ascending rational polynomial: 1, -1, 0 (vanishes or changes "
+     "sign), or None when undecided at max_depth."},
     {"resolution_preflight", native_resolution_preflight, METH_VARARGS,
      "Apply the shared C resolution policy to exact-Morse measurements."},
     {"resolution_finalize", native_resolution_finalize, METH_VARARGS,
@@ -3648,6 +3653,10 @@ PyMODINIT_FUNC PyInit__native(void) {
         return NULL;
     if (PyType_Ready(&NativeSturmPlanType) < 0)
         return NULL;
+    if (PyType_Ready(&NativeFencePlanType) < 0)
+        return NULL;
+    if (PyType_Ready(&NativeLadderType) < 0)
+        return NULL;
     if (PyType_Ready(&NativeContactScanType) < 0)
         return NULL;
     m = PyModule_Create(&module);
@@ -3675,6 +3684,18 @@ PyMODINIT_FUNC PyInit__native(void) {
     Py_INCREF(&NativeContactScanType);
     if (PyModule_AddObject(m, "ContactScan", (PyObject *)&NativeContactScanType) < 0) {
         Py_DECREF(&NativeContactScanType);
+        Py_DECREF(m);
+        return NULL;
+    }
+    Py_INCREF(&NativeFencePlanType);
+    if (PyModule_AddObject(m, "FencePlan", (PyObject *)&NativeFencePlanType) < 0) {
+        Py_DECREF(&NativeFencePlanType);
+        Py_DECREF(m);
+        return NULL;
+    }
+    Py_INCREF(&NativeLadderType);
+    if (PyModule_AddObject(m, "Ladder", (PyObject *)&NativeLadderType) < 0) {
+        Py_DECREF(&NativeLadderType);
         Py_DECREF(m);
         return NULL;
     }

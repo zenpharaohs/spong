@@ -231,6 +231,50 @@ def _stable_stub(s, sign, m):
                  if sign*w_departure(stub) > 0), None)
 
 
+def _exits_left_open(m: Model, e, unstable, candidates):
+    """Of the display-box exits, those the exact merge tree does not settle.
+
+    A box_exit whose last traced point lies in a sublevel component with no
+    critical point and exactly one open end is an escape whatever the box:
+    the orbit through that point descends, cannot leave the component and
+    has nowhere in it to converge (merge_tree.widest_escape_component, the
+    audit's own primary route for an unstable escape).  Retracing it against
+    the roof's sublevel set cannot end in a capture, which is the only
+    outcome a retrace is adopted for.  It can only follow the branch out
+    along the backbone, where the steps shrink with the field and the trace
+    stops at binary64's horizon long before the legal b limit.  Measured on
+    two-independent-connections at Lambda = 1.28, where the roof saddle's
+    branch passes the outer saddle and escapes while its launch component
+    still holds a minimum: 1.1e6 native steps from b = 3.2 to b = 4.96, a
+    delegate, a whole-segment Python replay, abort_step_failure, minutes of
+    work for a result that is thrown away.
+
+    Having a minimum in the launch component does not make an exit a display
+    exit; the component can be unbounded as well.  The tree is built only
+    when there is a candidate, which is rare.  When it cannot be built, or
+    cannot place a point, that candidate is retraced as before.
+    """
+    from . import merge_tree
+    arithmetic = (ArithmeticError, OverflowError, ValueError, ZeroDivisionError)
+    try:
+        tree = merge_tree.build(m, e)
+    except arithmetic:
+        return list(candidates)
+    still_open = []
+    for i in candidates:
+        br = unstable[i]
+        try:
+            settled = merge_tree.widest_escape_component(
+                m, e, tree, float(br.Y[-1][0]), float(br.Y[-1][1]))
+        except arithmetic:
+            settled = None
+        if settled is None:
+            still_open.append(i)
+        else:
+            br.diag["unstable_box_retrace_skipped"] = "exact_merge_tree_escape"
+    return still_open
+
+
 def _capture_radius(e: sturm.Enumeration, ds: float) -> float:
     """An isolated endpoint neighbourhood, never merely four huge chords.
 
@@ -449,6 +493,10 @@ def _trace_branches(m: Model, e, box, display_view, geometry_level: int,
 
     if os.environ.get("SPONG_UNSTABLE_DISPLAY_BOX", "") in ("", "0"):
         redo = [i for i, br in enumerate(unstable) if _display_exit(br)]
+        if redo:
+            # The exact merge tree first: an exit it already settles as an
+            # escape is not a display exit, and its retrace is discarded.
+            redo = _exits_left_open(m, e, unstable, redo)
         if redo:
             ub = _unstable_trace_box(m, box)
             if ub != tuple(box):

@@ -1,0 +1,18 @@
+session Spong_Uphill = HOL +
+  sessions
+    "HOL-Library"
+  theories
+    Uphill
+    Fence
+    Launch
+    Level
+    Level_Example
+    Poly01
+    Checker
+    Graph_Cell
+    Certificate
+    Fan_Piece_Example
+    Fan_Run_Example
+    Ladder_Example
+  document_files
+    "root.tex"
