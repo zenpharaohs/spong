@@ -2399,6 +2399,296 @@ done:
     return status;
 }
 
+/* ---- a fan piece read with straight rungs ---- */
+
+typedef struct {
+    mpq_t c[2][4];   /* a and b along the arc, ascending coefficients */
+    mpq_t z[2][4];   /* its Bezier points */
+    int seg;         /* 0: a wall arc; 1: the entry segment; 2: the exit segment */
+} straight_arc;
+
+static straight_arc *sa_array(size_t n) {
+    straight_arc *x = (straight_arc *)malloc(n * sizeof(straight_arc));
+    if (x != NULL)
+        for (size_t i = 0; i < n; ++i) {
+            for (int j = 0; j < 2; ++j)
+                for (int m = 0; m < 4; ++m)
+                    mpq_inits(x[i].c[j][m], x[i].z[j][m], (mpq_ptr)NULL);
+            x[i].seg = 0;
+        }
+    return x;
+}
+
+static void sa_array_free(straight_arc *x, size_t n) {
+    if (x == NULL)
+        return;
+    for (size_t i = 0; i < n; ++i)
+        for (int j = 0; j < 2; ++j)
+            for (int m = 0; m < 4; ++m)
+                mpq_clears(x[i].c[j][m], x[i].z[j][m], (mpq_ptr)NULL);
+    free(x);
+}
+
+/* The Hermite arc of eight doubles (p0, m0, p1, m1). */
+static void sa_hermite(straight_arc *x, const double *arc, mpq_t t, mpq_t u) {
+    mpq_set_ui(u, 1, 3);
+    for (int j = 0; j < 2; ++j) {
+        mpq_t *c = x->c[j], *z = x->z[j];
+        mpq_set_d(c[0], arc[j]);
+        mpq_set_d(c[1], arc[2 + j]);
+        mpq_set_d(z[3], arc[4 + j]);
+        mpq_set_d(t, arc[6 + j]);              /* m1 */
+        mpq_set(z[0], c[0]);
+        mpq_mul(z[1], c[1], u);
+        mpq_add(z[1], z[1], c[0]);
+        mpq_mul(z[2], t, u);
+        mpq_sub(z[2], z[3], z[2]);
+        /* 2 (p0 - p1) + m0 + m1 */
+        mpq_sub(c[3], c[0], z[3]);
+        mpq_add(c[3], c[3], c[3]);
+        mpq_add(c[3], c[3], c[1]);
+        mpq_add(c[3], c[3], t);
+        /* 3 (p1 - p0) - 2 m0 - m1 = p1 - p0 - m0 - c3 */
+        mpq_sub(c[2], z[3], c[0]);
+        mpq_sub(c[2], c[2], c[1]);
+        mpq_sub(c[2], c[2], c[3]);
+    }
+    x->seg = 0;
+}
+
+/* The straight segment from the point p to the point q. */
+static void sa_segment(straight_arc *x, mpq_t p[2], mpq_t q[2], int seg, mpq_t t) {
+    mpq_set_ui(t, 1, 3);
+    for (int j = 0; j < 2; ++j) {
+        mpq_t *c = x->c[j], *z = x->z[j];
+        mpq_set(c[0], p[j]);
+        mpq_sub(c[1], q[j], p[j]);
+        mpq_set_ui(c[2], 0, 1);
+        mpq_set_ui(c[3], 0, 1);
+        mpq_set(z[0], c[0]);
+        mpq_mul(z[1], c[1], t);
+        mpq_add(z[2], z[1], z[1]);
+        mpq_add(z[1], z[1], c[0]);
+        mpq_add(z[2], z[2], c[0]);
+        mpq_add(z[3], c[0], c[1]);
+    }
+    x->seg = seg;
+}
+
+int spong_fence_plan_straight(const spong_fence_plan *plan, int32_t lateral,
+                              const double *right, size_t nright,
+                              const double *left, size_t nleft,
+                              const spong_fence_policy *policy,
+                              spong_straight_result *out) {
+    if (out == NULL)
+        return SPONG_EXACT_INVALID_ARGUMENT;
+    memset(out, 0, sizeof(*out));
+    out->status = SPONG_EXACT_INVALID_ARGUMENT;
+    if (plan == NULL || right == NULL || left == NULL || nright == 0 ||
+        nleft == 0 || (lateral != 0 && lateral != 1))
+        return out->status;
+    for (size_t i = 0; i < 8 * nright; ++i)
+        if (!isfinite(right[i]))
+            return out->status;
+    for (size_t i = 0; i < 8 * nleft; ++i)
+        if (!isfinite(left[i]))
+            return out->status;
+    out->status = SPONG_EXACT_OK;
+
+    const int la = lateral, tr = 1 - lateral;   /* 0: a, 1: b */
+    const size_t count[2] = {nright, nleft};
+    straight_arc *W[2] = {sa_array(nright + 2), sa_array(nleft + 2)};
+    mpq_t *h = q_array(4);
+    box_work k;
+    memset(&k, 0, sizeof(k));
+    k.policy = policy;
+    k.A = plan_q(&plan->a, plan->den_a, &k.na);
+    k.B = plan_q(&plan->b, plan->den_b, &k.nb);
+    k.dA = plan_q(&plan->da, plan->den_a, &k.nda);
+    k.dB = plan_q(&plan->db, plan->den_b, &k.ndb);
+    k.n = 3;
+    if (k.na > k.n) k.n = k.na;
+    if (k.nb > k.n) k.n = k.nb;
+    k.p = q_array(k.n);
+    k.w = q_array(k.n);
+    for (int j = 0; j < 2; ++j)
+        mpq_inits(k.lin[j][0], k.lin[j][1], k.lo[j], k.hi[j], (mpq_ptr)NULL);
+    mpq_inits(k.c0, k.c1, k.x, k.y, k.t, k.u, (mpq_ptr)NULL);
+    int status = SPONG_EXACT_OK;
+    uint32_t tests = 0;
+    if (W[0] == NULL || W[1] == NULL || h == NULL || k.A == NULL ||
+        k.B == NULL || k.dA == NULL || k.dB == NULL || k.p == NULL ||
+        k.w == NULL) {
+        if (k.A == NULL) k.na = 0;
+        if (k.B == NULL) k.nb = 0;
+        if (k.dA == NULL) k.nda = 0;
+        if (k.dB == NULL) k.ndb = 0;
+        status = SPONG_EXACT_ALLOCATION_FAILURE;
+        goto done;
+    }
+
+    /* the arcs, and the travel coordinate along each */
+    int sg = 0;
+    for (int w = 0; w < 2; ++w)
+        for (size_t i = 0; i < count[w]; ++i) {
+            straight_arc *x = &W[w][1 + i];
+            spong_fence_sign s;
+            sa_hermite(x, (w == 0 ? right : left) + 8 * i, k.t, k.u);
+            mpq_set(h[0], x->c[tr][1]);
+            mpq_add(h[1], x->c[tr][2], x->c[tr][2]);
+            mpq_set_ui(k.t, 3, 1);
+            mpq_mul(h[2], x->c[tr][3], k.t);
+            ++tests;
+            status = sign_unit_q(h, 3, policy, &s);
+            if (status == SPONG_EXACT_WORK_LIMIT)
+                status = SPONG_EXACT_OK, s.resolved = 0;
+            if (status != SPONG_EXACT_OK)
+                goto done;
+            if (!s.resolved || s.sign == 0 || (sg != 0 && s.sign != sg))
+                goto done;
+            sg = s.sign;
+        }
+
+    /* the entry segment in front of the wall that starts later, the exit
+       segment behind the wall that ends first */
+    size_t first[2] = {1, 1}, last[2] = {nright, nleft};
+    {
+        straight_arc *r0 = &W[0][1], *l0 = &W[1][1];
+        straight_arc *re = &W[0][nright], *le = &W[1][nleft];
+        mpq_t p[2], q[2];
+        int c = sg * mpq_cmp(r0->c[tr][0], l0->c[tr][0]);
+        int e = sg * mpq_cmp(re->z[tr][3], le->z[tr][3]);
+        if (c == 0 || e == 0)
+            goto done;                      /* a rung along the travel line */
+        const int ws = c < 0 ? 1 : 0;       /* the wall that starts later */
+        const int we = e < 0 ? 0 : 1;       /* the wall that ends first */
+        for (int j = 0; j < 2; ++j) {
+            mpq_inits(p[j], q[j], (mpq_ptr)NULL);
+            mpq_set(p[j], (ws == 1 ? r0 : l0)->c[j][0]);
+            mpq_set(q[j], (ws == 1 ? l0 : r0)->c[j][0]);
+        }
+        sa_segment(&W[ws][0], p, q, 1, k.t);
+        first[ws] = 0;
+        for (int j = 0; j < 2; ++j) {
+            mpq_set(p[j], (we == 0 ? re : le)->z[j][3]);
+            mpq_set(q[j], (we == 0 ? le : re)->z[j][3]);
+        }
+        sa_segment(&W[we][count[we] + 1], p, q, 2, k.t);
+        last[we] = count[we] + 1;
+        for (int j = 0; j < 2; ++j)
+            mpq_clears(p[j], q[j], (mpq_ptr)NULL);
+
+        /* the entry segment is crossed as the wall it stands for */
+        spong_fence_sign s;
+        straight_arc *S = &W[ws][0];
+        ++tests;
+        status = arc_cross_q(plan, S->c[0], 2, S->c[1], 2, policy, &s);
+        if (status == SPONG_EXACT_WORK_LIMIT)
+            status = SPONG_EXACT_OK, s.resolved = 0;
+        if (status != SPONG_EXACT_OK)
+            goto done;
+        if (!s.resolved || s.sign != (ws == 0 ? 1 : -1))
+            goto done;
+        mpq_set(k.c0, S->c[tr][0]);         /* the travel coordinate so far */
+    }
+
+    /* the bands */
+    const int rh = sg * (la == 0 ? 1 : -1) > 0;   /* the right wall is the higher */
+    size_t i[2] = {first[0], first[1]};
+    while (i[0] <= last[0] && i[1] <= last[1]) {
+        straight_arc *x[2] = {&W[0][i[0]], &W[1][i[1]]};
+        const int c = sg * mpq_cmp(x[0]->z[tr][3], x[1]->z[tr][3]);
+        mpq_srcptr e = c <= 0 ? x[0]->z[tr][3] : x[1]->z[tr][3];
+        if (sg * mpq_cmp(k.c0, e) >= 0)
+            goto done;                      /* a stretch of no length */
+        ++out->bands;
+        /* its box */
+        for (int j = 0; j < 2; ++j) {
+            mpq_set(k.lo[j], x[0]->z[j][0]);
+            mpq_set(k.hi[j], x[0]->z[j][0]);
+            for (int w = 0; w < 2; ++w)
+                for (int m = 0; m < 4; ++m) {
+                    if (mpq_cmp(x[w]->z[j][m], k.lo[j]) < 0)
+                        mpq_set(k.lo[j], x[w]->z[j][m]);
+                    if (mpq_cmp(x[w]->z[j][m], k.hi[j]) > 0)
+                        mpq_set(k.hi[j], x[w]->z[j][m]);
+                }
+            mpq_sub(k.lin[j][1], k.hi[j], k.lo[j]);      /* the side, for now */
+        }
+        mpq_set(k.x, mpq_cmp(k.lin[0][1], k.lin[1][1]) > 0 ? k.lin[0][1] : k.lin[1][1]);
+        if (mpq_sgn(k.x) <= 0)
+            goto done;
+        mpq_set_ui(k.t, 1, 64);
+        mpq_mul(k.x, k.x, k.t);
+        mpq_set_ui(k.t, 1, 8);
+        for (int j = 0; j < 2; ++j) {
+            mpq_mul(k.y, k.lin[j][1], k.t);
+            mpq_add(k.y, k.y, k.x);
+            mpq_sub(k.lo[j], k.lo[j], k.y);
+            mpq_add(k.hi[j], k.hi[j], k.y);
+            mpq_set(k.lin[j][0], k.lo[j]);
+            mpq_sub(k.lin[j][1], k.hi[j], k.lo[j]);
+        }
+        /* the travel component of F on it */
+        int s = 0;
+        if (tr == 1) {
+            const int side = mpq_sgn(k.lo[0]) > 0 ? 1 : mpq_sgn(k.hi[0]) < 0 ? -1 : 0;
+            if (side == 0)
+                goto done;
+            status = box_component(&k, 2, k.dB, k.ndb, k.dA, k.nda, &s);
+            s *= side;
+        } else {
+            status = box_component(&k, 1, k.B, k.nb, k.A, k.na, &s);
+        }
+        if (status != SPONG_EXACT_OK || s != sg)
+            goto done;
+        /* the arc opposite the entry segment, on its own side of the line */
+        for (int w = 0; w < 2; ++w)
+            if (x[w]->seg == 1) {
+                const straight_arc *S = x[w], *o = x[1 - w];
+                spong_fence_sign r;
+                for (int m = 0; m < 4; ++m) {
+                    mpq_mul(h[m], S->c[tr][1], o->c[la][m]);
+                    mpq_mul(k.y, S->c[la][1], o->c[tr][m]);
+                    mpq_sub(h[m], h[m], k.y);
+                }
+                mpq_mul(k.y, S->c[tr][1], S->c[la][0]);
+                mpq_sub(h[0], h[0], k.y);
+                mpq_mul(k.y, S->c[la][1], S->c[tr][0]);
+                mpq_add(h[0], h[0], k.y);
+                /* the segment is the higher fence when the wall it stands
+                   for is: then the other arc is below it, -sg h >= 0 */
+                const int want = ((w == 0) == rh) ? -sg : sg;
+                ++tests;
+                status = mpq_sgn(h[0]) == 0 ? sign_unit_q(h + 1, 3, policy, &r)
+                                            : sign_unit_q(h, 4, policy, &r);
+                if (status == SPONG_EXACT_WORK_LIMIT)
+                    status = SPONG_EXACT_OK, r.resolved = 0;
+                if (status != SPONG_EXACT_OK)
+                    goto done;
+                if (!r.resolved || r.sign != want)
+                    goto done;
+            }
+        mpq_set(k.c0, e);
+        if (c <= 0)
+            ++i[0];
+        if (c >= 0)
+            ++i[1];
+    }
+    if (i[0] != last[0] + 1 || i[1] != last[1] + 1)
+        goto done;                          /* the walls do not end together */
+    out->proved = 1;
+    out->sign = sg;
+done:
+    out->tests = tests + k.tests;
+    out->status = status;
+    sa_array_free(W[0], nright + 2);
+    sa_array_free(W[1], nleft + 2);
+    q_array_free(h, h == NULL ? 0 : 4);
+    box_clear(&k);
+    return status;
+}
+
 /* ---- no critical point over an interval of b ---- */
 
 int spong_fence_plan_free(const spong_fence_plan *plan, double lo, double hi,

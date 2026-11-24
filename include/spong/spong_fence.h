@@ -386,6 +386,53 @@ SPONG_API int spong_fence_plan_box(
     const spong_fence_policy *policy,
     spong_box_result *out);
 
+/*
+ * A fan piece read with straight rungs, as a run by itself in the chart
+ * "lateral" (isabelle/Straight.thy: sthrough; isabelle/Certificate.thy:
+ * srun_of, smk).  The piece is proved when, exactly,
+ *
+ *   the travel coordinate is strictly monotone along every arc, in one
+ *   direction for all of them (the result's sign);
+ *
+ *   the two walls start at different travel coordinates and end at different
+ *   ones.  The segment between the two first vertices is put in front of the
+ *   wall that starts later and the segment between the two last behind the
+ *   wall that ends first; the bands are the stretches between the travel
+ *   coordinates at which arcs end, each with the box that is the hull of the
+ *   Bezier points of its two arcs, every side wider by an eighth of itself
+ *   plus 1/64 of the larger side;
+ *
+ *   on the box of every band the travel component of F has that sign (as in
+ *   spong_fence_plan_box);
+ *
+ *   the entry segment is crossed in the sense of the wall it stands for
+ *   (p' x F > 0 for the right wall, < 0 for the left);
+ *
+ *   and in every band that has the entry segment, the other arc lies on its
+ *   own side of the line through the segment, weakly: the polynomial
+ *   dt (lat - lat0) - dl (trv - trv0) along it has one strict sign on [0, 1],
+ *   or vanishes at 0 and has that sign after division by s.
+ *
+ * The crossing of the wall arcs themselves is not tested here: a proved fan
+ * cell has it.  All binary64 input is taken exactly.
+ */
+typedef struct {
+    int32_t status;        /* spong_exact_status */
+    int32_t proved;        /* every condition holds */
+    int32_t sign;          /* direction of travel along the arcs; 0: none */
+    uint32_t bands;        /* bands examined */
+    uint32_t tests;        /* polynomial sign tests made */
+} spong_straight_result;
+
+/* right, left: Hermite arcs of the two walls, eight doubles each. */
+SPONG_API int spong_fence_plan_straight(
+    const spong_fence_plan *plan,
+    int32_t lateral,       /* 0: lateral a, travel b;  1: lateral b, travel a */
+    const double *right, size_t right_count,
+    const double *left, size_t left_count,
+    const spong_fence_policy *policy,
+    spong_straight_result *out);
+
 #ifdef __cplusplus
 }
 #endif

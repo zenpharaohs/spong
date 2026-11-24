@@ -239,8 +239,11 @@ def launch_branch(fld: FL.Field, blk: Block, Y, args):
     start = next((i for i in range(i0, len(Y)) if fld.loss(Y[i]) < top), None)
     if start is None or start >= len(Y) - args.tail - 8:
         return None, "no trace vertex below the exit edge"
+    pieces = [] if getattr(args, "certificates", None) else None
     rec = FL.ladder(fld, Y, skip=start, tail=args.tail, max_cells=args.max_cells,
-                    gap=0.3, order=args.order, seconds=args.seconds, walls=walls)
+                    gap=0.3, order=args.order, seconds=args.seconds, walls=walls,
+                    pieces=pieces)
+    rec["_pieces"] = pieces
     rec["exit_edge"] = "exit+" if sigma > 0 else "exit-"
     rec["tied"] = bool(rec.get("first_cell"))
     rec["start_vertex"] = start
@@ -259,6 +262,9 @@ def main(argv=None) -> int:
     ap.add_argument("--blocks-only", action="store_true", help="do not run the ladders")
     ap.add_argument("--saddle", type=int, help="only this saddle (index among the saddles)")
     ap.add_argument("--out", type=Path, help="append one JSON record per branch")
+    ap.add_argument("--certificates", type=Path,
+                    help="directory for the certificate files of every launched branch "
+                         "(scripts/ladder_certificate.py, the reading with straight rungs)")
     args = ap.parse_args(argv)
     for name in args.names:
         m, p = FL.portrait_of(name)
@@ -295,6 +301,7 @@ def main(argv=None) -> int:
                 if rec is None:
                     print(f"    branch {i}: {why}", flush=True)
                     continue
+                pieces = rec.pop("_pieces", None)
                 rec.update(case=name, branch=i, term=str(getattr(br, "term", "")),
                            saddle_b=float(q.b), vertices=int(len(Y)), degree_A=len(fld.A) - 1,
                            launch={k: v for k, v in res.items() if k != "ok"})
@@ -310,6 +317,14 @@ def main(argv=None) -> int:
                             and fld.loss(w) < cap["capture_level"] for w in first["exit"].values()))
                 print("  " + FL.describe(rec) + f"  [{rec['exit_edge']}, from vertex {rec['start_vertex']}]",
                       flush=True)
+                if args.certificates and pieces:
+                    import ladder_certificate as LC
+                    A = [Fraction(c) for c in fld.A]
+                    B = [Fraction(c) for c in fld.B]
+                    for path, kind, fans, arcs, graphs in LC.write_parts(
+                            args.certificates, f"{name}-b{i}", A, B, pieces):
+                        print(f"      {path.name}: {kind}, {fans} fan pieces ({arcs} arcs), "
+                              f"{graphs} graph pieces", flush=True)
                 if args.out:
                     args.out.parent.mkdir(parents=True, exist_ok=True)
                     with args.out.open("a", encoding="utf-8") as fh:

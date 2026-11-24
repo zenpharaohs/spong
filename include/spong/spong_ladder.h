@@ -208,6 +208,8 @@ typedef struct {
     uint32_t box_same;        /* of them, tied to the piece before in its chart */
     uint32_t box_flips;       /* and tied to it across a change of chart */
     uint64_t box_tests;       /* exact tests asked for the boxes */
+    uint32_t straight;        /* fan pieces proved with straight rungs */
+    uint64_t straight_tests;  /* exact tests asked for that */
 } spong_ladder_summary;
 
 /*
@@ -350,6 +352,12 @@ typedef struct {
     int32_t box_tie;          /* spong_ladder_box_tie */
     int32_t box_lead;         /* FLIP: 0 neither wall, 1 the right, 2 the left */
     double box_lo[2], box_hi[2];   /* a in [lo[0], hi[0]], b in [lo[1], hi[1]] */
+    /* the fan piece read with straight rungs (spong_fence_plan_straight):
+       the chart in which the piece, as a run by itself, is proved.  Tried:
+       the chart of the fan piece before, the chart of the box, then the
+       other. */
+    int32_t straight_lateral; /* -1: none; 0: lateral a, travel b; 1: lateral b, travel a */
+    int32_t straight_sign;    /* direction of travel along its arcs */
     /* either kind: no critical point in the piece (spong_fence_plan_free) */
     int32_t free;             /* B N keeps one sign on [free_b[0], free_b[1]] */
     double free_b[2];         /* an interval of b that holds the piece */

@@ -537,6 +537,8 @@ struct spong_ladder {
     uint64_t tests;
     uint64_t box_tests;
     uint32_t boxes, box_same, box_flips;
+    uint64_t straight_tests;
+    uint32_t straight;
     double arclength;
 };
 
@@ -812,6 +814,50 @@ done:
     return status;
 }
 
+/* The chart in which the fan piece p, alone, is proved with straight rungs. */
+static int fan_straight(spong_ladder *L, piece *p, const piece *prev) {
+    spong_ladder_piece *q = &p->info;
+    q->straight_lateral = -1;
+    q->straight_sign = 0;
+    if (q->arcs[0] == 0 || q->arcs[1] == 0)
+        return SPONG_EXACT_OK;
+    int32_t order[3] = {-1, -1, -1};
+    int n = 0;
+    if (prev != NULL && prev->info.kind == SPONG_PIECE_FAN &&
+        prev->info.straight_lateral >= 0)
+        order[n++] = prev->info.straight_lateral;
+    if (q->box_lateral >= 0 && (n == 0 || order[0] != q->box_lateral))
+        order[n++] = q->box_lateral;
+    for (int32_t c = 0; c < 2; ++c) {
+        int seen = 0;
+        for (int i = 0; i < n; ++i)
+            seen |= order[i] == c;
+        if (!seen)
+            order[n++] = c;
+    }
+    spong_fence_policy policy;
+    memset(&policy, 0, sizeof(policy));
+    policy.max_depth = L->fan.max_depth;
+    for (int i = 0; i < n; ++i) {
+        spong_straight_result res;
+        int status = spong_fence_plan_straight(
+            L->plan, order[i], p->arc, q->arcs[0],
+            p->arc + 8 * (size_t)q->arcs[0], q->arcs[1], &policy, &res);
+        L->straight_tests += res.tests;
+        if (status == SPONG_EXACT_INVALID_ARGUMENT)
+            continue;
+        if (status != SPONG_EXACT_OK)
+            return status;
+        if (res.proved) {
+            q->straight_lateral = order[i];
+            q->straight_sign = res.sign;
+            ++L->straight;
+            break;
+        }
+    }
+    return SPONG_EXACT_OK;
+}
+
 static int keep_fan(spong_ladder *L, int32_t origin, const double right[2],
                     const double left[2], double level,
                     const spong_fan_cell *fan) {
@@ -842,6 +888,9 @@ static int keep_fan(spong_ladder *L, int32_t origin, const double right[2],
     p->info.arcs[1] = fan->arcs[1];
     int status = fan_box(
         L, p, L->piece_count > 0 ? &L->pieces[L->piece_count - 1] : NULL);
+    if (status == SPONG_EXACT_OK)
+        status = fan_straight(
+            L, p, L->piece_count > 0 ? &L->pieces[L->piece_count - 1] : NULL);
     if (status == SPONG_EXACT_OK && count > 0) {
         /* the b-values of the walls, a little wider than their hull */
         double lo[2] = {HUGE_VAL, HUGE_VAL}, hi[2] = {-HUGE_VAL, -HUGE_VAL};
@@ -894,6 +943,7 @@ static int keep_graph(spong_ladder *L, int32_t origin, int32_t kind, int chart,
     }
     p->info.kind = SPONG_PIECE_GRAPH;
     p->info.box_lateral = -1;
+    p->info.straight_lateral = -1;
     p->info.origin = origin;
     p->info.cell = (uint32_t)L->next;
     p->info.chart = chart;
@@ -1285,6 +1335,8 @@ int spong_ladder_summarize(const spong_ladder *L, spong_ladder_summary *out) {
     out->box_same = L->box_same;
     out->box_flips = L->box_flips;
     out->box_tests = L->box_tests;
+    out->straight = L->straight;
+    out->straight_tests = L->straight_tests;
     memcpy(out->eps_count, L->eps_count, sizeof(out->eps_count));
     out->inside = L->inside;
     out->seen = L->seen;

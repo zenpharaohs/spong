@@ -1237,3 +1237,122 @@ def test_free_repeats_in_fractions(d2):
     # the repetition can say no: an interval of b that holds every critical point
     n = _padd(_pmul(check.Ap, check.B), _pscale(_pmul(check.Bp, check.A), -2))
     assert _sign01(_pcompose(_pmul(check.B, n), [Fraction(-50), Fraction(100)])) == 0
+
+
+def _recheck_straight(check, q):
+    """A fan piece read with straight rungs, as a run by itself in the chart
+    the backend reports (isabelle/Straight.thy, isabelle/Certificate.thy): the
+    travel coordinate monotone along every arc, the entry and the exit
+    segment, the bands with a box each, the travel component of F on every
+    box, the entry segment crossed, the arcs opposite it on their side of its
+    line.  Returns the number of bands."""
+    st = q["straight"]
+    la = 0 if st["lateral"] == "a" else 1                # index of the lateral coordinate
+    tr, sg = 1 - la, st["sign"]
+    assert sg in (1, -1)
+    walls = []
+    for name in ("right", "left"):
+        arcs = []
+        for arc in q[name]:
+            c = [check.hermite(arc[j], arc[2 + j], arc[4 + j], arc[6 + j]) for j in (0, 1)]
+            check.tests += 1
+            assert _sign01(_pderiv(c[tr])) == sg         # travel coordinate monotone
+            arcs.append((c, 0))
+        walls.append(arcs)
+    assert walls[0] and walls[1]
+    r0 = [walls[0][0][0][j][0] for j in (0, 1)]
+    l0 = [walls[1][0][0][j][0] for j in (0, 1)]
+    re = [sum(walls[0][-1][0][j]) for j in (0, 1)]
+    le = [sum(walls[1][-1][0][j]) for j in (0, 1)]
+    assert r0[tr] != l0[tr] and re[tr] != le[tr]
+
+    def segment(p, r):
+        return [[p[j], r[j] - p[j]] for j in (0, 1)]
+
+    ws = 1 if sg*r0[tr] < sg*l0[tr] else 0               # the wall that starts later
+    entry = segment(r0, l0) if ws == 1 else segment(l0, r0)
+    we = 0 if sg*re[tr] < sg*le[tr] else 1               # the wall that ends first
+    leave = segment(re, le) if we == 0 else segment(le, re)
+    assert check.cross(entry[0], entry[1]) == (RIGHT if ws == 0 else LEFT)
+    walls[ws].insert(0, (entry, 1))
+    walls[we].append((leave, 2))
+    right_high = sg*(1 if la == 0 else -1) > 0
+
+    def bezier(c):
+        c = c + [Fraction(0)]*(4 - len(c))
+        return [c[0], c[0] + c[1]/3, c[0] + 2*c[1]/3 + c[2]/3, sum(c)]
+
+    i, t, bands = [0, 0], entry[tr][0], 0
+    while i[0] < len(walls[0]) and i[1] < len(walls[1]):
+        x = [walls[0][i[0]], walls[1][i[1]]]
+        ends = [sum(x[w][0][tr]) for w in (0, 1)]
+        order = (sg*ends[0] > sg*ends[1]) - (sg*ends[0] < sg*ends[1])
+        e = ends[0] if order <= 0 else ends[1]
+        assert sg*t < sg*e
+        pts = [[v for w in (0, 1) for v in bezier(x[w][0][j])] for j in (0, 1)]
+        lo, hi = [min(p) for p in pts], [max(p) for p in pts]
+        wide = max(hi[0] - lo[0], hi[1] - lo[1])
+        assert wide > 0
+        for j in (0, 1):
+            margin = (hi[j] - lo[j])/8 + wide/64
+            lo[j], hi[j] = lo[j] - margin, hi[j] + margin
+        over_b = [lo[1], hi[1] - lo[1]]
+        if tr == 1:                                      # F_b = a (2 B' - a A')
+            side = 1 if lo[0] > 0 else -1 if hi[0] < 0 else 0
+            assert side != 0
+            for a in (lo[0], hi[0]):
+                check.tests += 1
+                assert side*_sign01(_pcompose(
+                    _padd(_pscale(check.Bp, 2), _pscale(check.Ap, -a)), over_b)) == sg
+        else:                                            # F_a = 2 (B - a A)
+            for a in (lo[0], hi[0]):
+                check.tests += 1
+                assert _sign01(_pcompose(
+                    _padd(check.B, _pscale(check.A, -a)), over_b)) == sg
+        for w in (0, 1):
+            if x[w][1] == 1:                             # the entry segment in this band
+                s, o = x[w][0], [c + [Fraction(0)]*(4 - len(c)) for c in x[1 - w][0]]
+                h = [s[tr][1]*o[la][k] - s[la][1]*o[tr][k] for k in range(4)]
+                h[0] += s[la][1]*s[tr][0] - s[tr][1]*s[la][0]
+                want = -sg if (w == 0) == right_high else sg
+                check.tests += 1
+                assert _sign01(h[1:] if h[0] == 0 else h) == want
+        t, bands = e, bands + 1
+        if order <= 0:
+            i[0] += 1
+        if order >= 0:
+            i[1] += 1
+    assert i == [len(walls[0]), len(walls[1])]           # the walls end together
+    return bands
+
+
+def test_straight_repeats_in_fractions(d2):
+    """The chart in which a fan piece is proved with straight rungs holds
+    again without the backend, piece by piece."""
+    m, _ = d2
+    ref = _Reference(m)
+    check = _Recheck(m)
+    fans, bands, held, charts = 0, 0, [], {}
+    for i, j, Y, skip, tail, max_cells, gap, walls in _ladder_cases(ref):
+        if (i, j) not in ((1, 3), (2, 3), (5, 0), (5, 3)):
+            continue
+        for q in _run_ladder(ref, Y, skip, tail, max_cells, gap, walls, 3).pieces():
+            if q["kind"] != "fan":
+                assert "straight" not in q
+                continue
+            fans += 1
+            if q["straight"] is not None:
+                bands += _recheck_straight(check, q)
+                key = (q["straight"]["lateral"], q["straight"]["sign"])
+                charts[key] = charts.get(key, 0) + 1
+                held.append(q)
+    assert len(held) >= 150 and fans >= len(held), (fans, len(held))
+    assert {lateral for lateral, _ in charts} == {"a", "b"}, charts
+    assert bands >= 4*len(held) and check.tests >= 2*bands, (bands, check.tests)
+    # the repetition can say no: the other direction, and the walls exchanged
+    q = held[0]
+    st = q["straight"]
+    with pytest.raises(AssertionError):
+        _recheck_straight(check, dict(q, straight=dict(st, sign=-st["sign"])))
+    with pytest.raises(AssertionError):
+        _recheck_straight(check, dict(q, right=q["left"], left=q["right"]))

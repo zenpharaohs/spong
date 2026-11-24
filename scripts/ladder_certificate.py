@@ -70,6 +70,62 @@ def stretches(pieces, lead=True) -> list:
     return out
 
 
+def straight_parts(pieces) -> list:
+    """The ladder cut into parts for the reading with straight rungs
+    (``isabelle/Straight.thy``).  A fan piece the backend proved in that
+    reading (``piece["straight"]``) is a run by itself, in the chart it was
+    proved in; pieces in a row share the straight segment between their wall
+    vertices.  A part is
+
+      ("fan", stretch)             fan pieces in a row,
+      ("branch", stretch, chain)   the same, handed through a window to the
+                                   chain of graph pieces that follows,
+      ("graph", chain)             a chain of graph pieces on its own.
+
+    The boxes of the pieces are not written: the checker makes its own."""
+    out, runs, i = [], [], 0
+    def close():
+        nonlocal runs
+        if runs:
+            out.append(("fan", runs))
+        runs = []
+    while i < len(pieces):
+        q = pieces[i]
+        if q["kind"] == "fan":
+            st = q.get("straight")
+            if st is None:
+                close()
+            else:
+                runs.append({"lateral_a": st["lateral"] == "a", "positive": st["sign"] == 1,
+                             "pieces": [(0.0, 0.0, 0.0, 0.0, list(q["right"]), list(q["left"]))],
+                             "cells": [q["cell"]]})
+            i += 1
+            continue
+        chain = []
+        if q["free"] is not None:
+            chain = [q]
+            while (i + len(chain) < len(pieces)
+                   and pieces[i + len(chain)]["kind"] == "graph"
+                   and pieces[i + len(chain)]["entry"] == "continue"
+                   and pieces[i + len(chain)]["free"] is not None):
+                chain.append(pieces[i + len(chain)])
+        prev = pieces[i - 1] if i > 0 else None
+        ends = None
+        if runs and prev is not None and prev["kind"] == "fan":
+            ends = sorted([tuple(prev["right"][-1][4:6]), tuple(prev["left"][-1][4:6])])
+        if (chain and ends is not None and q["entry"] == "window"
+                and sorted(tuple(pt) for pt in q["points"]) == ends):
+            out.append(("branch", runs, chain))
+            runs = []
+        else:
+            close()
+            if chain:
+                out.append(("graph", chain))
+        i += max(len(chain), 1)
+    close()
+    return out
+
+
 def text(A, B, stretch, C=0) -> str:
     """The certificate of one stretch for the model with coefficient lists A, B."""
     lines = [f"{len(P)} " + " ".join(rational(c) for c in P) for P in (A, B)]
@@ -117,6 +173,36 @@ def graph_text(A, B, chain) -> str:
     else:
         lines.append("0")
     return "\n".join(lines) + "\n"
+
+
+def branch_text(A, B, stretch, chain) -> str:
+    """Fan runs and the chain of graph pieces they are handed to
+    (``spong_branch_certificate``)."""
+    lines = graph_text(A, B, chain).rstrip("\n").split("\n")[2:-1]
+    return text(A, B, stretch) + "\n".join(lines) + "\n"
+
+
+def write_parts(directory, stem, A, B, pieces) -> list:
+    """Write the parts of a ladder as files ``stem-k.<kind>.cert``; returns
+    (path, kind, fan pieces, arcs, graph pieces) for each."""
+    from pathlib import Path
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for k, part in enumerate(straight_parts(pieces)):
+        kind = part[0]
+        if kind == "fan":
+            body = text(A, B, part[1])
+        elif kind == "branch":
+            body = branch_text(A, B, part[1], part[2])
+        else:
+            body = graph_text(A, B, part[1])
+        stretch = part[1] if kind != "graph" else []
+        arcs = sum(len(r) + len(l) for run in stretch for *_, r, l in run["pieces"])
+        path = directory / f"{stem}-{k}.{kind}.cert"
+        path.write_text(body)
+        rows.append((path, kind, len(stretch), arcs, len(part[-1]) if kind != "fan" else 0))
+    return rows
 
 
 def main(argv=None) -> int:

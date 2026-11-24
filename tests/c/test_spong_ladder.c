@@ -301,7 +301,7 @@ int main(void) {
     assert(sum.pieces >= sum.proved);
     {
         uint32_t fan_pieces = 0, graph_cells = 0, last_cell = 0, last_graph = 0;
-        uint32_t boxed = 0, freed = 0;
+        uint32_t boxed = 0, freed = 0, straight = 0;
         int have_graph = 0;
         for (uint32_t i = 0; i < sum.pieces; ++i) {
             spong_ladder_piece pc;
@@ -333,6 +333,27 @@ int main(void) {
                     assert(at[0] == pc.end[s][0] && at[1] == pc.end[s][1]);
                 }
                 assert(pc.box_lateral >= -1 && pc.box_lateral <= 1);
+                assert(pc.straight_lateral >= -1 && pc.straight_lateral <= 1);
+                if (pc.straight_lateral >= 0) {
+                    /* proved with straight rungs: again, from the piece alone */
+                    spong_straight_result sr;
+                    ++straight;
+                    assert(pc.straight_sign == 1 || pc.straight_sign == -1);
+                    assert(spong_fence_plan_straight(
+                               plan, pc.straight_lateral, pc.arc, pc.arcs[0],
+                               pc.arc + 8 * (size_t)pc.arcs[0], pc.arcs[1], 0,
+                               &sr) == SPONG_EXACT_OK);
+                    assert(sr.proved && sr.sign == pc.straight_sign &&
+                           sr.bands >= 2 && sr.tests >= 2 * sr.bands);
+                    /* the walls exchanged are not such a piece */
+                    assert(spong_fence_plan_straight(
+                               plan, pc.straight_lateral,
+                               pc.arc + 8 * (size_t)pc.arcs[0], pc.arcs[1],
+                               pc.arc, pc.arcs[0], 0, &sr) == SPONG_EXACT_OK);
+                    assert(!sr.proved);
+                } else {
+                    assert(pc.straight_sign == 0);
+                }
                 if (pc.box_lateral >= 0) {
                     /* its box holds again, from the piece alone */
                     spong_box_request rq;
@@ -377,6 +398,7 @@ int main(void) {
                 assert(isfinite(pc.slope[0]) && isfinite(pc.slope[1]));
                 assert(pc.upper[pc.chart] == pc.v1[pc.chart] &&
                        pc.lower[pc.chart] == pc.v1[pc.chart]);
+                assert(pc.straight_lateral == -1);
                 if (!have_graph || pc.cell != last_graph)
                     ++graph_cells;
                 have_graph = 1;
@@ -385,6 +407,21 @@ int main(void) {
         }
         assert(fan_pieces == sum.fan_cells && graph_cells == sum.graph_cells);
         assert(boxed == sum.boxes && sum.box_same + sum.box_flips <= sum.boxes);
+        assert(straight == sum.straight && sum.straight <= fan_pieces);
+        assert(sum.straight == 0 || sum.straight_tests >= 2 * (uint64_t)sum.straight);
+        {
+            spong_straight_result sr;
+            const double arc[8] = {0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0};
+            assert(spong_fence_plan_straight(plan, 2, arc, 1, arc, 1, 0, &sr) ==
+                   SPONG_EXACT_INVALID_ARGUMENT);
+            assert(spong_fence_plan_straight(plan, 0, arc, 0, arc, 1, 0, &sr) ==
+                   SPONG_EXACT_INVALID_ARGUMENT);
+            assert(spong_fence_plan_straight(plan, 0, arc, 1, arc, 1, 0, 0) ==
+                   SPONG_EXACT_INVALID_ARGUMENT);
+            /* one arc as both walls: the walls start at one travel coordinate */
+            assert(spong_fence_plan_straight(plan, 0, arc, 1, arc, 1, 0, &sr) ==
+                   SPONG_EXACT_OK && !sr.proved);
+        }
         assert(freed > 0);
         {
             int32_t bn = 7;

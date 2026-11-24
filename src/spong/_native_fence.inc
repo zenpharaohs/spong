@@ -758,6 +758,17 @@ static PyObject *NativeLadder_pieces(NativeLadder *self,
                 Py_CLEAR(item);
             Py_XDECREF(fr);
         }
+        if (item != NULL && p.kind == SPONG_PIECE_FAN) {
+            /* the chart in which the piece alone is proved with straight rungs */
+            PyObject *st = (p.straight_lateral == 0 || p.straight_lateral == 1)
+                ? Py_BuildValue("{s:s,s:i}", "lateral",
+                                p.straight_lateral == 0 ? "a" : "b", "sign",
+                                (int)p.straight_sign)
+                : Py_NewRef(Py_None);
+            if (st == NULL || PyDict_SetItemString(item, "straight", st) < 0)
+                Py_CLEAR(item);
+            Py_XDECREF(st);
+        }
         if (item == NULL || PyList_Append(list, item) != 0)
             Py_CLEAR(list);
         Py_XDECREF(item);

@@ -636,6 +636,31 @@ binary64 throughout; it decides nothing about the flow.
   (`isabelle/Graph_Cell.thy`, `gchain_reach`).  Recorded, not required, and
   not counted in `tests`.
 
+- **Straight rungs.**  `spong_fence_plan_straight` reads a fan piece as a run
+  by itself in one of the two axis charts: one coordinate is lateral, the
+  other the travel coordinate.  The piece is proved in the chart when,
+  exactly, the travel coordinate is strictly monotone along every arc of both
+  walls, in one direction; the two walls start at different travel
+  coordinates and end at different ones; with the straight segment between
+  the two first wall vertices put in front of the wall that starts later and
+  the segment between the two last behind the wall that ends first, every
+  band (a stretch between the travel coordinates at which arcs end) has the
+  travel component of \(F\) of that one sign on its own box, the hull of the
+  B\'ezier points of its two arcs widened by an eighth of each side plus 1/64
+  of the larger; the entry segment is crossed in the sense of the wall it
+  stands for; and the arcs opposite the entry segment lie on their own side of
+  its line.  These are the tests of `sthrough` in `isabelle/Straight.thy` for
+  the run that `srun_of` in `isabelle/Certificate.thy` makes of the piece, so
+  a piece proved here is one the checker accepts; the theorem is that an
+  orbit on the segment between the piece's first wall vertices is later on
+  the segment between its last.  Pieces in a row share those segments, so they
+  need nothing more to be joined, whatever their charts, and the loss does
+  not appear: no level, no box of the piece.  Every fan piece records the
+  chart it was proved in (`straight_lateral`, `straight_sign`; the chart of
+  the fan piece before is tried first, then the chart of its box, then the
+  other), or none.  Recorded, not required; the tests are counted apart
+  (`straight_tests`).
+
 The pieces are the ladder's certificate: with the model's \(A\) and \(B\) they
 are enough to form every tested curve again and repeat every exact test, and
 they carry nothing of how the proposal was found.  They state no more than
@@ -647,10 +672,17 @@ pieces tied by their boxes is what `isabelle/Certificate.thy` checks:
 `scripts/ladder_certificate.py` writes the pieces of a stretch as a file of
 integers, and the checker, compiled once inside Isabelle/HOL, turns an
 accepted file into the theorem that an orbit entering the stretch between its
-walls stays between them down to its last level.  A window (a fan's ends or the
-other chart's exit taken into a graph cell, a graph cell's exit handed to a
-fan) is placed in binary64 and is not an exact join; continuing a graph cell
-in its chart and entering one through an edge are.
+walls stays between them down to its last level.  The reading with straight
+rungs needs no box and no tie: `scripts/ladder_certificate.py::straight_parts`
+writes every fan piece that has a chart as a run of its own, and fan pieces
+followed through a window by graph pieces as one file, in which the checker
+tests exactly that the segment between the last wall vertices lies in the
+first graph cell (`sgcert_ok`); `scripts/launch_block.py --certificates DIR`
+writes those files for every launched branch.  For the backend itself a
+window (a fan's ends or the other chart's exit taken into a graph cell, a
+graph cell's exit handed to a fan) is still placed in binary64 and is not an
+exact join; continuing a graph cell in its chart and entering one through an
+edge are.
 
 The arithmetic of a proposal is part of its definition: IEEE `+ - * /` and
 `sqrt`, each rounded once, no fused multiply-add, lengths as
@@ -669,8 +701,9 @@ cell with no arcs and no tests.)
 The Python binding is `FencePlan.fan_cell`, `FencePlan.graph_cell` and
 `FencePlan.ladder`, which returns a `spong._native.Ladder` (`advance`, `done`,
 `record`, `pieces`); a fan piece carries its box as `box` (`None` without one)
-and every piece its interval of \(b\) as `free` (`None` where the sign test
-did not pass).
+and the chart it is proved in with straight rungs as `straight` (`{"lateral",
+"sign"}`, or `None`), and every piece its interval of \(b\) as `free` (`None`
+where the sign test did not pass).
 
 Qualification: `tests/c/test_spong_ladder.c` (C ABI) and
 `tests/test_native_ladder.py`, which keeps the Python implementation these
@@ -680,7 +713,8 @@ binary64 value bit for bit, the carried half-width as the same rational.  The
 same file repeats every exact test behind the pieces of a ladder in
 `fractions.Fraction`, with its own polynomial arithmetic and Bernstein sign
 and no call into the backend, and checks the joins that are exact; the boxes
-and their ties are repeated the same way.  The
+and their ties, and the pieces proved with straight rungs, are repeated the
+same way.  The
 users are `scripts/fan_ladder.py` and `scripts/launch_block.py`, which
 marshal a trace, watch the clock and report; they certify nothing.  The join
 where the chart changes inside a run is placed in binary64 and not tested,
