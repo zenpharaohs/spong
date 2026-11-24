@@ -107,6 +107,10 @@ text \<open>
 
 lemmas cert_sound = model.ladder_sound[OF cert_ladder]
 
+text \<open>And the orbit does go below the bottom level of the last piece.\<close>
+
+lemmas cert_reach = model.ladder_reach[OF cert_ladder]
+
 section \<open>Graph cells\<close>
 
 text \<open>

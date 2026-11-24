@@ -20,6 +20,8 @@ text \<open>What the accepted file proves about every orbit of the model.\<close
 
 lemmas turn_orbit = cert_sound[OF turn]
 
+lemmas turn_reach = cert_reach[OF turn]
+
 text \<open>
   normal-linear-ripple-d5, the first twelve graph pieces of the ladder launched
   from its first saddle, in the chart with $x = b$: each continues the one

@@ -281,6 +281,83 @@ proof -
   with M show ?thesis by blast
 qed
 
+lemma between_ge:
+  fixes lo hi p u w \<beta> :: real
+  assumes "lo \<le> p" "p \<le> hi" "\<beta> \<le> u - lo * w" "\<beta> \<le> u - hi * w"
+  shows "\<beta> \<le> u - p * w"
+proof (cases "0 \<le> w")
+  case True
+  have "p * w \<le> hi * w" by (rule mult_right_mono[OF assms(2) True])
+  then show ?thesis using assms(4) by linarith
+next
+  case False
+  then have "w \<le> 0" by simp
+  have "p * w \<le> lo * w" by (rule mult_right_mono_neg[OF assms(1) \<open>w \<le> 0\<close>])
+  then show ?thesis using assms(3) by linarith
+qed
+
+lemma pos_on_low:
+  assumes "pos_on d r lo hi"
+  shows "\<exists>\<beta>>0. \<forall>x. lo \<le> x \<and> x \<le> hi \<longrightarrow> \<beta> \<le> pev r x"
+proof -
+  from assms have lh: "lo \<le> hi" by (simp add: pos_on_def)
+  have p: "0 < pev r x" if "lo \<le> x" "x \<le> hi" for x by (rule pos_on_sound[OF assms that])
+  have "\<And>x. lo \<le> x \<Longrightarrow> x \<le> hi \<Longrightarrow> pev r x \<noteq> 0" using p by fastforce
+  from poly_low[OF lh this] obtain \<beta> where b: "0 < \<beta>" "\<forall>x. lo \<le> x \<and> x \<le> hi \<longrightarrow> \<beta> \<le> \<bar>pev r x\<bar>"
+    by blast
+  show ?thesis
+  proof (rule exI[of _ \<beta>], intro conjI allI impI)
+    show "0 < \<beta>" by fact
+  next
+    fix x assume x: "lo \<le> x \<and> x \<le> hi"
+    with b(2) have "\<beta> \<le> \<bar>pev r x\<bar>" by blast
+    moreover have "0 < pev r x" using p x by blast
+    ultimately show "\<beta> \<le> pev r x" by simp
+  qed
+qed
+
+lemma sq_bound:
+  fixes s x y \<kappa> :: real
+  assumes "s = 1 \<or> s = - 1" "0 < \<kappa>" "\<kappa> \<le> s * x"
+  shows "\<kappa>\<^sup>2 \<le> x\<^sup>2 + y\<^sup>2"
+proof -
+  have "\<kappa>\<^sup>2 \<le> (s * x)\<^sup>2" by (rule power_mono) (use assms in auto)
+  moreover have "(s * x)\<^sup>2 = x\<^sup>2" using assms(1) by (auto simp: power_mult_distrib)
+  ultimately show ?thesis using zero_le_power2[of y] by linarith
+qed
+
+lemma pos_min_list:
+  fixes P :: "'x \<Rightarrow> real \<Rightarrow> bool"
+  assumes ex: "\<And>x. x \<in> set xs \<Longrightarrow> \<exists>c>0. P x c"
+    and mono: "\<And>x c c'. P x c \<Longrightarrow> 0 < c' \<Longrightarrow> c' \<le> c \<Longrightarrow> P x c'"
+  shows "\<exists>c>0. \<forall>x\<in>set xs. P x c"
+  using ex
+proof (induction xs)
+  case Nil
+  show ?case by (rule exI[of _ 1]) simp
+next
+  case (Cons x xs)
+  from Cons.prems[of x] obtain c1 where c1: "0 < c1" "P x c1" by auto
+  have "\<exists>c>0. \<forall>x\<in>set xs. P x c" by (rule Cons.IH) (use Cons.prems in auto)
+  then obtain c2 where c2: "0 < c2" "\<forall>x\<in>set xs. P x c2" by blast
+  show ?case
+  proof (rule exI[of _ "min c1 c2"], intro conjI ballI)
+    show "0 < min c1 c2" using c1 c2 by simp
+  next
+    fix y assume "y \<in> set (x # xs)"
+    then consider "y = x" | "y \<in> set xs" by auto
+    then show "P y (min c1 c2)"
+    proof cases
+      case 1
+      then show ?thesis using mono[OF c1(2), of "min c1 c2"] c1 c2 by simp
+    next
+      case 2
+      with c2 have "P y c2" by blast
+      from mono[OF this, of "min c1 c2"] c1 c2 show ?thesis by simp
+    qed
+  qed
+qed
+
 section \<open>Soundness\<close>
 
 context model
@@ -767,6 +844,238 @@ proof -
   have fr: "\<exists>lo hi. gfree d pA pB G lo hi" if "G \<in> set (map fst cs)" for G
     using that fa by (fastforce simp: list_all_iff)
   from gchain_reach[OF ch fr orb] st ne show ?thesis by (simp add: hd_map last_map)
+qed
+
+
+section \<open>Reaching the bottom of a ladder of fan pieces\<close>
+
+text \<open>
+  On a box with \<open>travel_ok\<close> the travel component of $F$ is bounded away from
+  zero: it is affine in $a$ (or $a$ times an affine function), so the bounds at
+  the two ends of the $a$-interval, each over the $b$-interval, bound it on the
+  box.
+\<close>
+
+lemma travel_bound:
+  assumes ok: "travel_ok d pA pB la sg X"
+  shows "\<exists>c>0. \<forall>p q. alo X \<le> p \<and> p \<le> ahi X \<and> blo X \<le> q \<and> q \<le> bhi X
+    \<longrightarrow> c \<le> (Fa p q)\<^sup>2 + (Fb p q)\<^sup>2"
+proof -
+  from ok have sgc: "sg = 1 \<or> sg = - 1" by (simp add: travel_ok_def)
+  have "\<exists>\<kappa>>0. \<forall>p q. alo X \<le> p \<and> p \<le> ahi X \<and> blo X \<le> q \<and> q \<le> bhi X
+      \<longrightarrow> \<kappa> \<le> sg * Ftrv la p q"
+  proof (cases la)
+    case False
+    from ok False have k0: "pos_on d (smul sg (psub pB (smul (alo X) pA))) (blo X) (bhi X)"
+      and k1: "pos_on d (smul sg (psub pB (smul (ahi X) pA))) (blo X) (bhi X)"
+      by (simp_all add: travel_ok_def)
+    from pos_on_low[OF k0] obtain \<beta>0 where b0: "0 < \<beta>0"
+      "\<And>x. blo X \<le> x \<Longrightarrow> x \<le> bhi X \<Longrightarrow> \<beta>0 \<le> pev (smul sg (psub pB (smul (alo X) pA))) x" by blast
+    from pos_on_low[OF k1] obtain \<beta>1 where b1: "0 < \<beta>1"
+      "\<And>x. blo X \<le> x \<Longrightarrow> x \<le> bhi X \<Longrightarrow> \<beta>1 \<le> pev (smul sg (psub pB (smul (ahi X) pA))) x" by blast
+    define \<beta> where "\<beta> = min \<beta>0 \<beta>1"
+    have \<beta>pos: "0 < \<beta>" using b0(1) b1(1) by (simp add: \<beta>_def)
+    show ?thesis
+    proof (rule exI[of _ \<beta>], intro conjI allI impI)
+      show "0 < \<beta>" by fact
+    next
+      fix p q assume bx: "alo X \<le> p \<and> p \<le> ahi X \<and> blo X \<le> q \<and> q \<le> bhi X"
+      have e0: "\<beta> \<le> sg * pev pB q - alo X * (sg * pev pA q)"
+        using b0(2)[of q] bx by (simp add: \<beta>_def algebra_simps)
+      have e1: "\<beta> \<le> sg * pev pB q - ahi X * (sg * pev pA q)"
+        using b1(2)[of q] bx by (simp add: \<beta>_def algebra_simps)
+      have "\<beta> \<le> sg * pev pB q - p * (sg * pev pA q)"
+        by (rule between_ge[OF _ _ e0 e1]) (use bx in auto)
+      then have "\<beta> \<le> sg * Fa p q" using \<beta>pos by (simp add: Fa_def algebra_simps)
+      then show "\<beta> \<le> sg * Ftrv la p q" using False by (simp add: Ftrv_def)
+    qed
+  next
+    case True
+    from ok True consider
+      (pos) "0 < alo X"
+        "pos_on d (smul sg (psub (smul 2 (pder pB)) (smul (alo X) (pder pA)))) (blo X) (bhi X)"
+        "pos_on d (smul sg (psub (smul 2 (pder pB)) (smul (ahi X) (pder pA)))) (blo X) (bhi X)"
+      | (neg) "ahi X < 0"
+        "pos_on d (smul (- sg) (psub (smul 2 (pder pB)) (smul (alo X) (pder pA)))) (blo X) (bhi X)"
+        "pos_on d (smul (- sg) (psub (smul 2 (pder pB)) (smul (ahi X) (pder pA)))) (blo X) (bhi X)"
+      by (auto simp: travel_ok_def)
+    then show ?thesis
+    proof cases
+      case pos
+      from pos_on_low[OF pos(2)] obtain \<beta>0 where b0: "0 < \<beta>0" "\<And>x. blo X \<le> x \<Longrightarrow> x \<le> bhi X
+        \<Longrightarrow> \<beta>0 \<le> pev (smul sg (psub (smul 2 (pder pB)) (smul (alo X) (pder pA)))) x" by blast
+      from pos_on_low[OF pos(3)] obtain \<beta>1 where b1: "0 < \<beta>1" "\<And>x. blo X \<le> x \<Longrightarrow> x \<le> bhi X
+        \<Longrightarrow> \<beta>1 \<le> pev (smul sg (psub (smul 2 (pder pB)) (smul (ahi X) (pder pA)))) x" by blast
+      define \<beta> where "\<beta> = min \<beta>0 \<beta>1"
+      have \<beta>pos: "0 < \<beta>" using b0(1) b1(1) by (simp add: \<beta>_def)
+      show ?thesis
+      proof (rule exI[of _ "alo X * \<beta>"], intro conjI allI impI)
+        show "0 < alo X * \<beta>" using pos(1) \<beta>pos by simp
+      next
+        fix p q assume bx: "alo X \<le> p \<and> p \<le> ahi X \<and> blo X \<le> q \<and> q \<le> bhi X"
+        define G where "G = sg * (2 * pev (pder pB) q) - p * (sg * pev (pder pA) q)"
+        have e0: "\<beta> \<le> sg * (2 * pev (pder pB) q) - alo X * (sg * pev (pder pA) q)"
+          using b0(2)[of q] bx by (simp add: \<beta>_def algebra_simps)
+        have e1: "\<beta> \<le> sg * (2 * pev (pder pB) q) - ahi X * (sg * pev (pder pA) q)"
+          using b1(2)[of q] bx by (simp add: \<beta>_def algebra_simps)
+        have g: "\<beta> \<le> G" unfolding G_def by (rule between_ge[OF _ _ e0 e1]) (use bx in auto)
+        have "alo X * \<beta> \<le> p * G" by (rule mult_mono) (use bx g pos(1) \<beta>pos in auto)
+        moreover have "sg * Fb p q = p * G" by (simp add: Fb_def G_def power2_eq_square algebra_simps)
+        ultimately show "alo X * \<beta> \<le> sg * Ftrv la p q" using True by (simp add: Ftrv_def)
+      qed
+    next
+      case neg
+      from pos_on_low[OF neg(2)] obtain \<beta>0 where b0: "0 < \<beta>0" "\<And>x. blo X \<le> x \<Longrightarrow> x \<le> bhi X
+        \<Longrightarrow> \<beta>0 \<le> pev (smul (- sg) (psub (smul 2 (pder pB)) (smul (alo X) (pder pA)))) x" by blast
+      from pos_on_low[OF neg(3)] obtain \<beta>1 where b1: "0 < \<beta>1" "\<And>x. blo X \<le> x \<Longrightarrow> x \<le> bhi X
+        \<Longrightarrow> \<beta>1 \<le> pev (smul (- sg) (psub (smul 2 (pder pB)) (smul (ahi X) (pder pA)))) x" by blast
+      define \<beta> where "\<beta> = min \<beta>0 \<beta>1"
+      have \<beta>pos: "0 < \<beta>" using b0(1) b1(1) by (simp add: \<beta>_def)
+      show ?thesis
+      proof (rule exI[of _ "- ahi X * \<beta>"], intro conjI allI impI)
+        show "0 < - ahi X * \<beta>" using neg(1) \<beta>pos by (simp add: mult_neg_pos)
+      next
+        fix p q assume bx: "alo X \<le> p \<and> p \<le> ahi X \<and> blo X \<le> q \<and> q \<le> bhi X"
+        define G where "G = - sg * (2 * pev (pder pB) q) - p * (- sg * pev (pder pA) q)"
+        have e0: "\<beta> \<le> - sg * (2 * pev (pder pB) q) - alo X * (- sg * pev (pder pA) q)"
+          using b0(2)[of q] bx by (simp add: \<beta>_def algebra_simps)
+        have e1: "\<beta> \<le> - sg * (2 * pev (pder pB) q) - ahi X * (- sg * pev (pder pA) q)"
+          using b1(2)[of q] bx by (simp add: \<beta>_def algebra_simps)
+        have g: "\<beta> \<le> G" unfolding G_def by (rule between_ge[OF _ _ e0 e1]) (use bx in auto)
+        have "- ahi X * \<beta> \<le> - p * G" by (rule mult_mono) (use bx g neg(1) \<beta>pos in auto)
+        moreover have "sg * Fb p q = - p * G" by (simp add: Fb_def G_def power2_eq_square algebra_simps)
+        ultimately show "- ahi X * \<beta> \<le> sg * Ftrv la p q" using True by (simp add: Ftrv_def)
+      qed
+    qed
+  qed
+  then obtain \<kappa> where \<kappa>: "0 < \<kappa>" "\<And>p q. alo X \<le> p \<and> p \<le> ahi X \<and> blo X \<le> q \<and> q \<le> bhi X
+    \<Longrightarrow> \<kappa> \<le> sg * Ftrv la p q" by blast
+  show ?thesis
+  proof (rule exI[of _ "\<kappa>\<^sup>2"], intro conjI allI impI)
+    show "0 < \<kappa>\<^sup>2" using \<kappa>(1) by simp
+  next
+    fix p q assume bx: "alo X \<le> p \<and> p \<le> ahi X \<and> blo X \<le> q \<and> q \<le> bhi X"
+    from \<kappa>(2)[OF bx] show "\<kappa>\<^sup>2 \<le> (Fa p q)\<^sup>2 + (Fb p q)\<^sup>2"
+    proof (cases la)
+      case True
+      assume "\<kappa> \<le> sg * Ftrv la p q"
+      with True have "\<kappa> \<le> sg * Fb p q" by (simp add: Ftrv_def)
+      from sq_bound[OF sgc \<kappa>(1) this, of "Fa p q"] show ?thesis by (simp add: add.commute)
+    next
+      case False
+      assume "\<kappa> \<le> sg * Ftrv la p q"
+      with False have "\<kappa> \<le> sg * Fa p q" by (simp add: Ftrv_def)
+      from sq_bound[OF sgc \<kappa>(1) this, of "Fb p q"] show ?thesis .
+    qed
+  qed
+qed
+
+lemma run_all_ok:
+  "run_ok d pA pB C la sg cs \<Longrightarrow> c \<in> set cs \<Longrightarrow> band_ok d pA pB C la sg (fst c) (snd c)"
+proof (induction cs)
+  case Nil
+  then show ?case by simp
+next
+  case (Cons x cs)
+  note IH = Cons.IH and pr = Cons.prems
+  obtain X B where x: "x = (X, B)" by (cases x)
+  show ?case
+  proof (cases cs)
+    case Nil
+    then show ?thesis using pr x by auto
+  next
+    case (Cons y ys)
+    obtain X2 B2 where y: "y = (X2, B2)" by (cases y)
+    from pr(1) x Cons y have b: "band_ok d pA pB C la sg X B" and r: "run_ok d pA pB C la sg cs"
+      by simp_all
+    from pr(2) consider "c = x" | "c \<in> set cs" by auto
+    then show ?thesis using b x IH[OF r] by cases auto
+  qed
+qed
+
+lemma ladder_all_ok:
+  "ladder_ok d pA pB C rs \<Longrightarrow> r \<in> set rs \<Longrightarrow> run_ok d pA pB C (rla r) (rsg r) (rcs r)"
+proof (induction rs)
+  case Nil
+  then show ?case by simp
+next
+  case (Cons x rs)
+  note IH = Cons.IH and pr = Cons.prems
+  show ?case
+  proof (cases rs)
+    case Nil
+    then show ?thesis using pr by auto
+  next
+    case (Cons y ys)
+    from pr(1) Cons have b: "run_ok d pA pB C (rla x) (rsg x) (rcs x)"
+      and l: "ladder_ok d pA pB C rs" by simp_all
+    from pr(2) consider "r = x" | "r \<in> set rs" by auto
+    then show ?thesis using b IH[OF l] by cases auto
+  qed
+qed
+
+lemma ladder_bounds:
+  assumes ok: "ladder_ok d pA pB C rs"
+  shows "\<exists>c>0. \<forall>r\<in>set rs. \<forall>cb\<in>set (rcs r). \<forall>p q.
+    alo (fst cb) \<le> p \<and> p \<le> ahi (fst cb) \<and> blo (fst cb) \<le> q \<and> q \<le> bhi (fst cb)
+    \<longrightarrow> c \<le> (Fa p q)\<^sup>2 + (Fb p q)\<^sup>2"
+proof -
+  define P where "P = (\<lambda>X c. \<forall>p q. alo X \<le> p \<and> p \<le> ahi X \<and> blo X \<le> q \<and> q \<le> bhi X
+    \<longrightarrow> c \<le> (Fa p q)\<^sup>2 + (Fb p q)\<^sup>2)"
+  define xs where "xs = concat (map (\<lambda>r. map fst (rcs r)) rs)"
+  have "\<exists>c>0. \<forall>X\<in>set xs. P X c"
+  proof (rule pos_min_list)
+    fix X assume "X \<in> set xs"
+    then obtain r cb where r: "r \<in> set rs" and cb: "cb \<in> set (rcs r)" and X: "X = fst cb"
+      by (auto simp: xs_def)
+    from run_all_ok[OF ladder_all_ok[OF ok r] cb]
+    have "travel_ok d pA pB (rla r) (rsg r) X" by (simp add: band_ok_def X)
+    from travel_bound[OF this] show "\<exists>c>0. P X c" by (simp add: P_def)
+  next
+    fix X c c' assume "P X c" "0 < c'" "c' \<le> (c::real)"
+    then show "P X c'" unfolding P_def by (meson order_trans)
+  qed
+  then obtain c where c: "0 < c" "\<forall>X\<in>set xs. P X c" by blast
+  show ?thesis
+  proof (rule exI[of _ c], intro conjI ballI allI impI)
+    show "0 < c" by fact
+  next
+    fix r cb p q assume "r \<in> set rs" "cb \<in> set (rcs r)"
+      and bx: "alo (fst cb) \<le> p \<and> p \<le> ahi (fst cb) \<and> blo (fst cb) \<le> q \<and> q \<le> bhi (fst cb)"
+    then have "fst cb \<in> set xs" by (force simp: xs_def)
+    with c(2) bx show "c \<le> (Fa p q)\<^sup>2 + (Fb p q)\<^sup>2" by (auto simp: P_def)
+  qed
+qed
+
+text \<open>
+  A ladder of fan pieces: an orbit in the state of its first band goes below
+  the bottom level of its last. With \<open>ladder_sound\<close>, it is between the walls,
+  in the boxes, until then.
+\<close>
+
+theorem ladder_reach:
+  assumes ok: "ladder_ok d pA pB C rs" and orb: "orbit_on {t0..} a b"
+    and st: "state (rla (hd rs)) (fst (hd (rcs (hd rs)))) (snd (hd (rcs (hd rs)))) (a t0) (b t0)"
+  shows "\<exists>T\<ge>t0. L (a T) (b T) < bot (snd (last (rcs (last rs))))"
+proof (rule ccontr)
+  assume "\<not> ?thesis"
+  then have lv: "bot (snd (last (rcs (last rs)))) \<le> L (a t) (b t)" if "t0 \<le> t" for t
+    using that by (auto simp: not_less)
+  from ladder_bounds[OF ok] obtain c where c: "0 < c"
+    and bd: "\<And>r cb p q. r \<in> set rs \<Longrightarrow> cb \<in> set (rcs r) \<Longrightarrow>
+      alo (fst cb) \<le> p \<and> p \<le> ahi (fst cb) \<and> blo (fst cb) \<le> q \<and> q \<le> bhi (fst cb)
+      \<Longrightarrow> c \<le> (Fa p q)\<^sup>2 + (Fb p q)\<^sup>2" by blast
+  show False
+  proof (rule no_stay[OF orb c])
+    fix t assume t: "t0 \<le> t"
+    have o: "orbit_on {t0..t} a b" by (rule orbit_on_subset[OF orb]) auto
+    from ladder_sound[OF ok o st t order_refl lv[OF t]] obtain r cb where r: "r \<in> set rs"
+      "cb \<in> set (rcs r)" and s: "state (rla r) (fst cb) (snd cb) (a t) (b t)" by blast
+    from s have "alo (fst cb) \<le> a t \<and> a t \<le> ahi (fst cb) \<and> blo (fst cb) \<le> b t \<and> b t \<le> bhi (fst cb)"
+      by (simp add: state_def)
+    from bd[OF r this] show "c \<le> (Fa (a t) (b t))\<^sup>2 + (Fb (a t) (b t))\<^sup>2" .
+    show "bot (snd (last (rcs (last rs)))) \<le> L (a t) (b t)" by (rule lv[OF t])
+  qed
 qed
 
 end
