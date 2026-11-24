@@ -25,7 +25,10 @@ executable tests on rational data and their soundness: a chain of bands in one
 box, and a run of bands with a box each. These theories use only
 \texttt{Complex\_Main}, the core real analysis of Isabelle/HOL, and no oracle.
 \emph{Graph\_Cell} is the cell between two fences that are graphs over a
-coordinate, with its tests and a chain of such cells. \emph{Certificate}
+coordinate, with its tests and a chain of such cells. \emph{Straight} reads a
+run of fan pieces with straight rungs: each wall arc is a graph over the travel
+coordinate of its box, and an orbit enters and leaves the run through the
+straight segments between the first and the last wall vertices. \emph{Certificate}
 takes a ladder as the backend hands it back, as integers in a file, makes the
 bands and cells from the pieces and runs the checker as code compiled once. The examples at the end are pieces of real ladders; they and
 \emph{Certificate} also load \texttt{HOL-Library.Code\_Target\_Numeral}, and

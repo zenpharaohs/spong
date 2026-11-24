@@ -10,6 +10,7 @@ session Spong_Uphill = HOL +
     Poly01
     Checker
     Graph_Cell
+    Straight
     Certificate
     Fan_Piece_Example
     Fan_Run_Example

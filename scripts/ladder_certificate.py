@@ -31,10 +31,15 @@ def rational(x) -> str:
     return f"{x.numerator} {x.denominator}"
 
 
-def stretches(pieces) -> list:
+def stretches(pieces, lead=True) -> list:
     """The stretches of a ladder's pieces, in order: lists of runs, a run being
     ``{"lateral_a", "positive", "pieces", "cells"}`` with ``pieces`` a list of
-    (a low, a high, b low, b high, right arcs, left arcs)."""
+    (a low, a high, b low, b high, right arcs, left arcs).
+
+    ``lead``: a run after a change of chart begins, on one wall, with the last
+    arc of the piece before (the reading with level rungs needs it).  Without
+    it every run holds the arcs of its own pieces only, which is what the
+    reading with straight rungs takes."""
     out, cur, prev = [], None, None
     for q in pieces:
         box = q.get("box") if q["kind"] == "fan" else None
@@ -50,9 +55,9 @@ def stretches(pieces) -> list:
             if box["tie"] == "flip" and cur is not None:
                 # the run in the new chart begins, on the wall whose start is
                 # the lower, with the last arc of the piece before
-                if box["lead"] == "right":
+                if lead and box["lead"] == "right":
                     right = [prev["right"][-1]] + right
-                if box["lead"] == "left":
+                if lead and box["lead"] == "left":
                     left = [prev["left"][-1]] + left
                 cur.append(run)
             else:
@@ -106,6 +111,11 @@ def graph_text(A, B, chain) -> str:
             + [binary64(v) for v in (*q["v0"], *q["v1"], *q["slope"])]
             + [rational(Fraction(*q[k])) for k in ("t_in", "e_in", "e_out")]
             + [binary64(v) for v in q["free"]]))
+    first = chain[0]
+    if first["entry"] == "edge":            # the edge the chain is entered through
+        lines.append("1 " + " ".join(binary64(v) for pt in first["points"] for v in pt))
+    else:
+        lines.append("0")
     return "\n".join(lines) + "\n"
 
 

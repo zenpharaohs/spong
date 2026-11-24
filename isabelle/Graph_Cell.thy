@@ -281,6 +281,20 @@ proof -
   with M show ?thesis by blast
 qed
 
+text \<open>
+  An edge in a cell: a straight segment, from $(p_0, q_0)$ to $(p_1, q_1)$,
+  every point of which is over the stretch and strictly between the fences.
+  This is how a launch block hands its exit edge to a graph cell.
+\<close>
+
+definition gedge :: "nat \<Rightarrow> gcell \<Rightarrow> real \<Rightarrow> real \<Rightarrow> real \<Rightarrow> real \<Rightarrow> bool"
+  where "gedge d G p0 q0 p1 q1 = (let x0 = (if gxb G then q0 else p0); x1 = (if gxb G then q1 else p1);
+      y0 = (if gxb G then p0 else q0); y1 = (if gxb G then p1 else q1);
+      s0 = (x0 - gx0 G) / gw G; s1 = (x1 - gx0 G) / gw G in
+    gw G \<noteq> 0 \<and> 0 \<le> s0 \<and> s0 \<le> 1 \<and> 0 \<le> s1 \<and> s1 \<le> 1
+    \<and> pos01 d (psub (pcomp (gup G) [s0, s1 - s0]) [y0, y1 - y0])
+    \<and> pos01 d (psub [y0, y1 - y0] (pcomp (glo G) [s0, s1 - s0])))"
+
 lemma between_ge:
   fixes lo hi p u w \<beta> :: real
   assumes "lo \<le> p" "p \<le> hi" "\<beta> \<le> u - lo * w" "\<beta> \<le> u - hi * w"
@@ -1077,6 +1091,52 @@ proof (rule ccontr)
     show "bot (snd (last (rcs (last rs)))) \<le> L (a t) (b t)" by (rule lv[OF t])
   qed
 qed
+
+
+section \<open>Entering a chain of graph cells through an edge\<close>
+
+lemma gedge_sound:
+  assumes ok: "gedge d G p0 q0 p1 q1" and r: "0 \<le> r" "r \<le> 1"
+  shows "gstate G (p0 + r * (p1 - p0)) (q0 + r * (q1 - q0))"
+proof -
+  define x0 where "x0 = (if gxb G then q0 else p0)"
+  define x1 where "x1 = (if gxb G then q1 else p1)"
+  define y0 where "y0 = (if gxb G then p0 else q0)"
+  define y1 where "y1 = (if gxb G then p1 else q1)"
+  define s0 where "s0 = (x0 - gx0 G) / gw G"
+  define s1 where "s1 = (x1 - gx0 G) / gw G"
+  from ok have w: "gw G \<noteq> 0" and e: "0 \<le> s0" "s0 \<le> 1" "0 \<le> s1" "s1 \<le> 1"
+    and U: "pos01 d (psub (pcomp (gup G) [s0, s1 - s0]) [y0, y1 - y0])"
+    and Lw: "pos01 d (psub [y0, y1 - y0] (pcomp (glo G) [s0, s1 - s0]))"
+    by (simp_all add: gedge_def Let_def x0_def x1_def y0_def y1_def s0_def s1_def)
+  define s where "s = s0 + r * (s1 - s0)"
+  have sc: "s = (1 - r) * s0 + r * s1" by (simp add: s_def algebra_simps)
+  have s01: "0 \<le> s" "s \<le> 1"
+  proof -
+    show "0 \<le> s" unfolding sc by (intro add_nonneg_nonneg mult_nonneg_nonneg) (use r e in auto)
+    show "s \<le> 1" unfolding sc by (rule convex_bound_le[OF e(2) e(4)]) (use r in auto)
+  qed
+  have xs: "x0 + r * (x1 - x0) = gx0 G + gw G * s"
+    using w by (simp add: s_def s0_def s1_def field_simps)
+  have up: "y0 + r * (y1 - y0) < pev (gup G) s" using pos01_sound[OF U r] by (simp add: s_def)
+  have lo: "pev (glo G) s < y0 + r * (y1 - y0)" using pos01_sound[OF Lw r] by (simp add: s_def)
+  show ?thesis unfolding gstate_def
+    by (rule exI[of _ s])
+      (use s01 xs up lo in \<open>cases "gxb G"; simp add: gcx_def gcy_def x0_def x1_def y0_def y1_def\<close>)
+qed
+
+text \<open>
+  A chain of cells free of critical points, entered through an edge: an orbit
+  that is on the edge at some time passes the exit rung of the last cell.
+\<close>
+
+theorem gedge_reach:
+  assumes ok: "gchain_free d pA pB cs" and ed: "gedge d (fst (hd cs)) p0 q0 p1 q1"
+    and orb: "orbit_on {t0..} a b" and r: "0 \<le> r" "r \<le> 1"
+    and on: "a t0 = p0 + r * (p1 - p0)" "b t0 = q0 + r * (q1 - q0)"
+  shows "\<exists>T\<ge>t0. gsg (fst (last cs)) * (gx0 (fst (last cs)) + gw (fst (last cs)))
+    < gsg (fst (last cs)) * gcx (fst (last cs)) (a T) (b T)"
+  by (rule gfree_reach[OF ok orb]) (simp add: on gedge_sound[OF ed r])
 
 end
 
