@@ -1,6 +1,7 @@
 session Spong_Uphill = HOL +
   sessions
     "HOL-Library"
+    "HOL-Analysis"
   theories
     Uphill
     Fence
@@ -10,10 +11,18 @@ session Spong_Uphill = HOL +
     Poly01
     Checker
     Graph_Cell
+    Morse
+    Morse_Example
     Straight
     Certificate
     Fan_Piece_Example
     Fan_Run_Example
     Ladder_Example
+    Quartet_Branch4_Data
+    Capture
+    Continuation
+    Quartet_Capture
+    Quartet_Launch
+    Quartet_Branch4
   document_files
     "root.tex"

@@ -1499,6 +1499,28 @@ proof -
   show ?thesis by (rule srun_exit[OF run orb st fl' c1 c2 c3 c4])
 qed
 
+lemma sladder_append:
+  "sladder_ok d pA pB xs \<Longrightarrow> sladder_ok d pA pB ys \<Longrightarrow> seg_link (last xs) (hd ys)
+    \<Longrightarrow> sladder_ok d pA pB (xs @ ys)"
+proof (induction xs)
+  case Nil
+  then show ?case by simp
+next
+  case (Cons x xs)
+  note IH = Cons.IH and px = Cons.prems(1) and py = Cons.prems(2) and lk = Cons.prems(3)
+  from py obtain y ys' where ys: "ys = y # ys'" by (cases ys) auto
+  show ?case
+  proof (cases xs)
+    case Nil
+    with px py lk ys show ?thesis by simp
+  next
+    case (Cons x' xs')
+    with px have "srun_thr d pA pB x" "seg_link x x'" "sladder_ok d pA pB xs" by simp_all
+    moreover have "sladder_ok d pA pB (xs @ ys)" by (rule IH) (use \<open>sladder_ok d pA pB xs\<close> py lk Cons in auto)
+    ultimately show ?thesis using Cons by simp
+  qed
+qed
+
 theorem sladder_sound:
   assumes "sladder_ok d pA pB rs" "orbit_on {t0..} a b" "0 \<le> r" "r \<le> 1"
     "a t0 = sp0 (hd rs) + r * sdp (hd rs)" "b t0 = sq0 (hd rs) + r * sdq (hd rs)"

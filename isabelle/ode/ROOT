@@ -1,0 +1,6 @@
+(* Build with the Isabelle2026 release of the Archive of Formal Proofs:
+     isabelle build -d /path/to/afp/thys -d isabelle -d isabelle/ode Spong_ODE
+*)
+session Spong_ODE = Ordinary_Differential_Equations +
+  sessions Spong_Uphill
+  theories Gradient_Flow Saddle_Shooting Quartet_Orbit Quartet_Connection

@@ -301,6 +301,257 @@ text \<open>
 lemmas sgcert_reach =
   model.sladder_graph[OF sgcert_ladder sgcert_su sgcert_sv sgcert_free sgcert_edge]
 
+section \<open>A certificate checked in parts\<close>
+
+text \<open>
+  Runs join at the segments they share, so a long certificate can be checked
+  as several short ones and one small test between neighbours. The parts are
+  independent computations: the memory each needs is bounded, and they can run
+  side by side.
+\<close>
+
+definition cseg_link :: "crun \<Rightarrow> crun \<Rightarrow> bool"
+  where "cseg_link r r' = seg_link (srun_of r) (srun_of r')"
+
+text \<open>
+  A chunk boundary needs only the first and last arcs on each wall.
+  Keep the certificate data undecoded until those arcs have been selected.
+\<close>
+
+type_synonym raw_warc = "nat \<times> dy \<times> dy \<times> dy \<times> dy \<times> harc"
+
+fun raw_piece_wall :: "bool \<Rightarrow> nat \<times> piece \<Rightarrow> raw_warc list" where
+  "raw_piece_wall right (k, Piece x0 x1 y0 y1 R L) =
+    map (\<lambda>h. (k, x0, x1, y0, y1, h)) (if right then R else L)"
+
+definition raw_wall :: "bool \<Rightarrow> piece list \<Rightarrow> raw_warc list" where
+  "raw_wall right ps = concat (map (raw_piece_wall right) (zip [0..<length ps] ps))"
+
+fun raw_arc :: "raw_warc \<Rightarrow> harc" where
+  "raw_arc (_, _, _, _, _, h) = h"
+
+fun decode_wall_arc :: "raw_warc \<Rightarrow> warc" where
+  "decode_wall_arc (k, x0, x1, y0, y1, h) =
+    (k, Box (rdy x0) (rdy x1) (rdy y0) (rdy y1), arc_u h, arc_v h)"
+
+lemma decode_piece_wall:
+  "piece_wall right p = map decode_wall_arc (raw_piece_wall right p)"
+proof -
+  obtain k q where p: "p = (k,q)" by (cases p) auto
+  show ?thesis unfolding p by (cases q) (simp add: map_map comp_def)
+qed
+
+lemma decode_wall:
+  "wall side ps = map decode_wall_arc (raw_wall side ps)"
+proof -
+  have wall: "piece_wall side = (\<lambda>p. map decode_wall_arc (raw_piece_wall side p))"
+    by (rule ext, rule decode_piece_wall)
+  show ?thesis by (simp add: wall_def raw_wall_def map_concat map_map wall comp_def)
+qed
+
+definition ordered_segment :: "bool \<Rightarrow> real \<Rightarrow> real \<times> real \<Rightarrow> real \<times> real
+    \<Rightarrow> real \<times> real \<times> real \<times> real" where
+  "ordered_segment la sg a b =
+    (let (x,y) = a; (u,v) = b
+    in if sg * (if la then y else x) < sg * (if la then v else u)
+       then (x,y,u-x,v-y) else (u,v,x-u,y-v))"
+
+definition raw_wall_point :: "real \<Rightarrow> raw_warc \<Rightarrow> real \<times> real" where
+  "raw_wall_point t a = (pev (arc_u (raw_arc a)) t, pev (arc_v (raw_arc a)) t)"
+
+fun endpoint_run :: "crun \<Rightarrow> srun" where
+  "endpoint_run (CRun la sp ps) =
+    (let sg = (if sp then 1 else -1); R = raw_wall True ps; L = raw_wall False ps
+    in if R = [] \<or> L = [] then SRun la sg [] 0 0 0 0 [] []
+    else
+      (let (p,q,dp,dq) = ordered_segment la sg (raw_wall_point 0 (hd R)) (raw_wall_point 0 (hd L));
+           (u,v,du,dv) = ordered_segment la sg (raw_wall_point 1 (last R)) (raw_wall_point 1 (last L))
+       in SRun la sg [] p q dp dq [u,du] [v,dv]))"
+
+lemma endpoint_run_eq:
+  "endpoint_run r = (case srun_of r of SRun la sg _ p q dp dq u v \<Rightarrow> SRun la sg [] p q dp dq u v)"
+proof (cases r)
+  case (CRun la sp ps)
+  let ?R = "raw_wall True ps"
+  let ?L = "raw_wall False ps"
+  show ?thesis
+  proof (cases "?R = [] \<or> ?L = []")
+    case True
+    then show ?thesis by (simp add: CRun decode_wall Let_def)
+  next
+    case False
+    then have nonempty: "?R \<noteq> []" "?L \<noteq> []" by simp_all
+    obtain kr xr0 xr1 yr0 yr1 ar where rh: "hd ?R = (kr,xr0,xr1,yr0,yr1,ar)"
+      by (metis prod_cases5 prod.exhaust)
+    obtain kl xl0 xl1 yl0 yl1 al where lh: "hd ?L = (kl,xl0,xl1,yl0,yl1,al)"
+      by (metis prod_cases5 prod.exhaust)
+    obtain ke xe0 xe1 ye0 ye1 ae where re: "last ?R = (ke,xe0,xe1,ye0,ye1,ae)"
+      by (metis prod_cases5 prod.exhaust)
+    obtain kf xf0 xf1 yf0 yf1 af where le: "last ?L = (kf,xf0,xf1,yf0,yf1,af)"
+      by (metis prod_cases5 prod.exhaust)
+    show ?thesis
+      using nonempty
+      by (simp add: CRun decode_wall Let_def hd_map last_map rh lh re le
+          raw_wall_point_def ordered_segment_def split: if_splits)
+  qed
+qed
+
+declare [[code drop: cseg_link]]
+
+lemma cseg_link_endpoints [code]:
+  "cseg_link r q = seg_link (endpoint_run r) (endpoint_run q)"
+  by (cases "srun_of r"; cases "srun_of q")
+    (simp add: cseg_link_def endpoint_run_eq seg_link_def)
+
+fun chunks_ok :: "rt list \<Rightarrow> rt list \<Rightarrow> crun list list \<Rightarrow> bool" where
+  "chunks_ok A B [] = False"
+| "chunks_ok A B [cs] = scert_ok A B cs"
+| "chunks_ok A B (cs # cs' # r) = (scert_ok A B cs \<and> cseg_link (last cs) (hd cs') \<and> chunks_ok A B (cs' # r))"
+
+lemma scert_ne: "scert_ok A B cs \<Longrightarrow> cs \<noteq> []"
+  by (auto simp: scert_ok_def)
+
+lemma chunks_hd: "chunks_ok A B (cs # r) \<Longrightarrow> scert_ok A B cs"
+  by (cases r) simp_all
+
+lemma chunks_sound:
+  "chunks_ok A B css \<Longrightarrow> scert_ok A B (concat css) \<and> last (concat css) = last (last css)"
+proof (induction css)
+  case Nil
+  then show ?case by simp
+next
+  case (Cons cs css)
+  note IH = Cons.IH and pr = Cons.prems
+  show ?case
+  proof (cases css)
+    case Nil
+    with pr show ?thesis by simp
+  next
+    case (Cons cs' r)
+    from pr Cons have c: "scert_ok A B cs" and lk: "cseg_link (last cs) (hd cs')"
+      and rest: "chunks_ok A B css" by simp_all
+    from IH[OF rest] have r1: "scert_ok A B (concat css)"
+      and r2: "last (concat css) = last (last css)" by simp_all
+    from chunks_hd[OF rest[unfolded Cons]] have ne': "cs' \<noteq> []" by (rule scert_ne)
+    have ne: "cs \<noteq> []" by (rule scert_ne[OF c])
+    have nec: "concat css \<noteq> []" by (rule scert_ne[OF r1])
+    have hdc: "hd (concat css) = hd cs'" using Cons ne' by simp
+    have "sladder_ok 10 (map rrt A) (map rrt B) (map srun_of cs @ map srun_of (concat css))"
+      by (rule model.sladder_append)
+        (use c r1 lk ne nec hdc in \<open>simp_all add: scert_ok_def cseg_link_def last_map hd_map\<close>)
+    then have "scert_ok A B (concat (cs # css))" by (simp add: scert_ok_def)
+    moreover have "last (concat (cs # css)) = last (last (cs # css))"
+      using nec r2 Cons by simp
+    ultimately show ?thesis by simp
+  qed
+qed
+
+lemma chunks_scert: "chunks_ok A B css \<Longrightarrow> scert_ok A B (concat css)"
+  by (simp add: chunks_sound)
+
+lemma chunksI1: "scert_ok A B cs \<Longrightarrow> chunks_ok A B [cs]"
+  by simp
+
+lemma chunksI2: "scert_ok A B cs \<Longrightarrow> cseg_link x y \<Longrightarrow> last cs \<equiv> x \<Longrightarrow> hd cs' \<equiv> y
+    \<Longrightarrow> chunks_ok A B (cs' # r) \<Longrightarrow> chunks_ok A B (cs # cs' # r)"
+  by simp
+
+text \<open>The last run and the first graph cell: the exit segment lies in the cell.\<close>
+
+definition cjoin_ok :: "crun \<Rightarrow> gpiece \<Rightarrow> bool"
+  where "cjoin_ok r g = (let x = srun_of r in
+    su x = [pc (su x) 0, pc (su x) 1] \<and> sv x = [pc (sv x) 0, pc (sv x) 1]
+    \<and> gedge 10 (fst (gcell_of g)) (pc (su x) 0) (pc (sv x) 0)
+        (pc (su x) 0 + pc (su x) 1) (pc (sv x) 0 + pc (sv x) 1))"
+
+declare [[code drop: cjoin_ok]]
+
+lemma cjoin_ok_endpoints [code]:
+  "cjoin_ok r g = (let x = endpoint_run r in
+    su x = [pc (su x) 0, pc (su x) 1] \<and> sv x = [pc (sv x) 0, pc (sv x) 1]
+    \<and> gedge 10 (fst (gcell_of g)) (pc (su x) 0) (pc (sv x) 0)
+        (pc (su x) 0 + pc (su x) 1) (pc (sv x) 0 + pc (sv x) 1))"
+  by (cases "srun_of r") (simp add: cjoin_ok_def endpoint_run_eq Let_def)
+
+text \<open>
+  Before checking a link, discard interior arcs from its input term as well
+  as from its evaluation. This keeps large Hermite numerals out of the link
+  computation altogether.
+\<close>
+
+fun keep_ends :: "'a list \<Rightarrow> 'a list" where
+  "keep_ends [] = []"
+| "keep_ends (a # as) = [a, last (a # as)]"
+
+definition same_ends :: "'a list \<Rightarrow> 'a list \<Rightarrow> bool" where
+  "same_ends xs ys =
+    ((xs = []) = (ys = []) \<and> (xs \<noteq> [] \<longrightarrow> hd xs = hd ys \<and> last xs = last ys))"
+
+lemma same_ends_Nil [simp]: "same_ends [] []"
+  by (simp add: same_ends_def)
+
+lemma same_ends_append:
+  "same_ends a b \<Longrightarrow> same_ends x y \<Longrightarrow> same_ends (a @ x) (b @ y)"
+  by (cases a; cases b; cases x; cases y) (simp_all add: same_ends_def last_append)
+
+lemma map_keep_ends:
+  "same_ends (map f (keep_ends xs)) (map f xs)"
+  by (cases xs) (simp_all add: same_ends_def last_map)
+
+fun link_piece :: "piece \<Rightarrow> piece" where
+  "link_piece (Piece a b c d R L) = Piece a b c d (keep_ends R) (keep_ends L)"
+
+fun link_run :: "crun \<Rightarrow> crun" where
+  "link_run (CRun la sg ps) = CRun la sg (map link_piece ps)"
+
+lemma raw_piece_link_ends:
+  "same_ends (raw_piece_wall side (k, link_piece p)) (raw_piece_wall side (k,p))"
+  by (cases p) (simp_all add: map_keep_ends)
+
+lemma raw_wall_link_ends:
+  "same_ends (raw_wall side (map link_piece ps)) (raw_wall side ps)"
+proof -
+  have "same_ends
+    (concat (map (\<lambda>(k,p). raw_piece_wall side (k,link_piece p)) tagged))
+    (concat (map (raw_piece_wall side) tagged))" for tagged
+    by (induction tagged) (auto intro: same_ends_append raw_piece_link_ends)
+  then show ?thesis
+    by (simp add: raw_wall_def zip_map2 map_map comp_def case_prod_unfold)
+qed
+
+lemma endpoint_link_run [simp]: "endpoint_run (link_run r) = endpoint_run r"
+proof (cases r)
+  case (CRun la sg ps)
+  have r: "same_ends (raw_wall True (map link_piece ps)) (raw_wall True ps)"
+    and l: "same_ends (raw_wall False (map link_piece ps)) (raw_wall False ps)"
+    by (rule raw_wall_link_ends)+
+  show ?thesis
+    using r l by (cases "raw_wall True ps = []"; cases "raw_wall False ps = []")
+      (simp_all add: CRun same_ends_def Let_def)
+qed
+
+lemma cseg_link_inputs: "cseg_link r q = cseg_link (link_run r) (link_run q)"
+  by (simp add: cseg_link_endpoints)
+
+lemma cjoin_inputs: "cjoin_ok r g = cjoin_ok (link_run r) g"
+  by (simp add: cjoin_ok_endpoints)
+
+lemma sgcert_chunks:
+  assumes ch: "chunks_ok A B css" and g: "gcert_ok A B gs NoEdge"
+    and la: "last (last css) \<equiv> r" and hg: "hd gs \<equiv> g" and j: "cjoin_ok r g"
+  shows "sgcert_ok A B (concat css) gs"
+proof -
+  from chunks_sound[OF ch] have s: "scert_ok A B (concat css)"
+    and l: "last (concat css) = r" using la by simp_all
+  have ne: "concat css \<noteq> []" by (rule scert_ne[OF s])
+  from g have fr: "gchain_free 10 (map rrt A) (map rrt B) (map gcell_of gs)" by (simp add: gcert_ok_def)
+  then have "gs \<noteq> []" by (auto simp: gchain_free_def)
+  then have h: "hd (map gcell_of gs) = gcell_of g" using hg by (simp add: hd_map)
+  have lm: "last (map srun_of (concat css)) = srun_of r" using ne l by (simp add: last_map)
+  from j s fr show ?thesis unfolding sgcert_ok_def cjoin_ok_def Let_def lm h
+    by (simp add: scert_ok_def)
+qed
+
 section \<open>Compiled once\<close>
 
 text \<open>
@@ -343,7 +594,7 @@ structure Spong_Cert =
 struct
 
 val check = @{computation_check
-  terms: Trueprop cert_ok gcert_ok scert_ok sgcert_ok
+  terms: Trueprop cert_ok gcert_ok scert_ok sgcert_ok cseg_link cjoin_ok
     "0 :: int" "1 :: int" "2 :: int" "3 :: int" "-1 :: int"
   datatypes: bool int integer dy rt harc piece crun gpiece cedge
     "rt list" "harc list" "piece list" "crun list" "gpiece list"};
@@ -406,21 +657,23 @@ fun read_gen kind path =
     fun many f = let val n = next () in times n f end;
     fun flag () = (case next () of 0 => \<^Const>\<open>False\<close> | 1 => \<^Const>\<open>True\<close>
       | _ => error "spong certificate: flag not 0 or 1");
-    fun harc () = list_comb (\<^Const>\<open>HArc\<close>, times 8 dy);
+    val arcs = Unsynchronized.ref 0;
+    fun harc () = (arcs := ! arcs + 1; list_comb (\<^Const>\<open>HArc\<close>, times 8 dy));
     fun piece () =
       let val b = times 4 dy; val R = many harc; val L = many harc
       in list_comb (\<^Const>\<open>Piece\<close>, b) $ HOLogic.mk_list \<^typ>\<open>harc\<close> R $ HOLogic.mk_list \<^typ>\<open>harc\<close> L end;
     fun run () =
-      let val la = flag (); val sp = flag (); val ps = many piece
-      in \<^Const>\<open>CRun\<close> $ la $ sp $ HOLogic.mk_list \<^typ>\<open>piece\<close> ps end;
+      let val n0 = ! arcs; val la = flag (); val sp = flag (); val ps = many piece
+      in (\<^Const>\<open>CRun\<close> $ la $ sp $ HOLogic.mk_list \<^typ>\<open>piece\<close> ps, ! arcs - n0) end;
     val A = many rt; val B = many rt; val C = rt ();
-    val rs = many run;
+    val counted = many run;
+    val rs = map #1 counted;
     fun gpiece () =
       let val xb = flag (); val ds = times 6 dy; val qs = times 3 rt; val js = times 2 dy
       in list_comb (\<^Const>\<open>GPiece\<close> $ xb, ds @ qs @ js) end;
     val gs = if kind = 2 then many gpiece else [];
     val _ = if null (! toks) then () else error "spong certificate: text after the last piece";
-  in
+    val whole =
     HOLogic.mk_Trueprop
       (if kind = 2 then
         \<^Const>\<open>sgcert_ok\<close> $ HOLogic.mk_list \<^typ>\<open>rt\<close> A $ HOLogic.mk_list \<^typ>\<open>rt\<close> B
@@ -431,32 +684,111 @@ fun read_gen kind path =
       else
         \<^Const>\<open>cert_ok\<close> $ HOLogic.mk_list \<^typ>\<open>rt\<close> A $ HOLogic.mk_list \<^typ>\<open>rt\<close> B $ C
           $ HOLogic.mk_list \<^typ>\<open>crun\<close> rs)
-  end;
+  in (whole, (HOLogic.mk_list \<^typ>\<open>rt\<close> A, HOLogic.mk_list \<^typ>\<open>rt\<close> B, counted, gs)) end;
 
-val read = read_gen 0;
-val read_straight = read_gen 1;
-val read_branch = read_gen 2;
+val read = #1 o read_gen 0;
+val read_straight = #1 o read_gen 1;
+val read_branch = #1 o read_gen 2;
 
 (*the computation is a conversion: to "True" if the check says so, the identity otherwise*)
-fun accepted ctxt ct =
-  let val eq = check ctxt ct in
+fun accepted_with compute ctxt ct =
+  let val eq = compute ctxt ct in
     if Thm.term_of (Thm.rhs_of eq) aconv \<^prop>\<open>True\<close>
     then SOME (Thm.equal_elim (Thm.symmetric eq) @{thm TrueI})
     else NONE
   end;
 
-fun check_term ctxt path t =
-  (case accepted ctxt (Thm.cterm_of ctxt t) of
+fun check_term_with compute ctxt path t =
+  (case accepted_with compute ctxt (Thm.cterm_of ctxt t) of
     SOME th => th
   | NONE => error ("spong certificate: not accepted: " ^ Path.print path));
+
+val check_term = check_term_with check;
 
 fun check_file ctxt path = check_term ctxt path (read path);
 
 fun check_graph_file ctxt path = check_term ctxt path (read_graph path);
 
-fun check_straight_file ctxt path = check_term ctxt path (read_straight path);
+(*a certificate of the straight reading in parts of about this many arcs*)
+val chunk_arcs = 400;
 
-fun check_branch_file ctxt path = check_term ctxt path (read_branch path);
+fun chunked counted =
+  let
+    fun go [] cur _ acc = rev (if null cur then acc else rev cur :: acc)
+      | go ((r, n) :: rest) cur m acc =
+          if not (null cur) andalso m + n > chunk_arcs then go ((r, n) :: rest) [] 0 (rev cur :: acc)
+          else go rest (r :: cur) (m + n) acc;
+  in go counted [] 0 [] end;
+
+val last1 = @{lemma "last [x] \<equiv> x" by simp};
+val last2 = @{lemma "last (x # y # ys) \<equiv> last (y # ys)" by simp};
+val hd1 = @{lemma "hd (y # ys) \<equiv> y" by simp};
+fun last_conv ct = (Conv.rewr_conv last1 else_conv (Conv.rewr_conv last2 then_conv last_conv)) ct;
+
+fun check_parts_with_runs prepare evaluate report kind ctxt path =
+  let
+    fun phase name f =
+      let val (timing, result) = Timing.timing f ();
+      in report name timing; result end;
+    val (_, (A, B, counted, gs)) = phase "Read certificate" (fn () => read_gen kind path);
+    val _ = if null counted then error ("spong certificate: no run: " ^ Path.print path) else ();
+    val crunT = \<^typ>\<open>crun\<close>;
+    val chunks = phase "Prepare fan input" (fn () =>
+      map prepare (chunked counted));
+    val terms = map (HOLogic.mk_list crunT) chunks;
+    fun prove t = evaluate ctxt path (HOLogic.mk_Trueprop t);
+    val ths = phase "Fan chunks" (fn () =>
+      Par_List.map (fn cs => prove (\<^Const>\<open>scert_ok\<close> $ A $ B $ cs)) terms);
+    val trim = Simplifier.rewrite
+      (ctxt |> put_simpset HOL_basic_ss
+        |> Simplifier.add_simps (@{thms link_run.simps link_piece.simps list.map keep_ends.simps} @
+          [last1, last2]));
+    fun prove_link law compact t =
+      let
+        val rewrite = Conv.rewr_conv law then_conv compact;
+        val eq = Conv.arg_conv rewrite (Thm.cterm_of ctxt (HOLogic.mk_Trueprop t));
+        val small = evaluate ctxt path (Thm.term_of (Thm.rhs_of eq));
+      in Thm.equal_elim (Thm.symmetric eq) small end;
+    fun links (c :: (rest as c' :: _)) =
+          prove_link @{thm cseg_link_inputs[THEN eq_reflection]}
+            (Conv.combination_conv (Conv.arg_conv trim) trim)
+            (\<^Const>\<open>cseg_link\<close> $ List.last c $ hd c') :: links rest
+      | links _ = [];
+    val lks = phase "Chunk links" (fn () => links chunks);
+    val ct = Thm.cterm_of ctxt;
+    fun lastT T t = Const (\<^const_name>\<open>last\<close>, HOLogic.listT T --> T) $ t;
+    fun hdT T t = Const (\<^const_name>\<open>hd\<close>, HOLogic.listT T --> T) $ t;
+    fun go [(_, th)] [] = @{thm chunksI1} OF [th]
+      | go ((cs, th) :: (rest as (cs', _) :: _)) (lk :: more) =
+          @{thm chunksI2} OF [th, lk, last_conv (ct (lastT crunT cs)),
+            Conv.rewr_conv hd1 (ct (hdT crunT cs')), go rest more]
+      | go _ _ = error "spong certificate: parts";
+    val all = phase "Assemble fan theorem" (fn () => go (terms ~~ ths) lks);
+  in
+    if kind = 1 then @{thm chunks_scert} OF [all]
+    else
+      let
+        val gT = \<^typ>\<open>gpiece\<close>;
+        val _ = if null gs then error ("spong certificate: no graph piece: " ^ Path.print path) else ();
+        val gl = HOLogic.mk_list gT gs;
+        val gth = phase "Graph cells" (fn () =>
+          prove (\<^Const>\<open>gcert_ok\<close> $ A $ B $ gl $ \<^Const>\<open>NoEdge\<close>));
+        val jth = phase "Fan-to-graph join" (fn () =>
+          prove_link @{thm cjoin_inputs[THEN eq_reflection]}
+            (Conv.combination_conv (Conv.arg_conv trim) Conv.all_conv)
+            (\<^Const>\<open>cjoin_ok\<close> $ List.last (List.last chunks) $ hd gs));
+        val css = HOLogic.mk_list (HOLogic.listT crunT) terms;
+        val la = (Conv.arg_conv last_conv then_conv last_conv)
+          (ct (lastT crunT (lastT (HOLogic.listT crunT) css)));
+      in @{thm sgcert_chunks} OF [all, gth, la, Conv.rewr_conv hd1 (ct (hdT gT gl)), jth] end
+  end;
+
+val check_parts_with = check_parts_with_runs I;
+val check_parts = check_parts_with check_term (K (K ()));
+
+val check_straight_file = check_parts 1;
+
+val check_branch_file = check_parts 2;
 
 fun command keyword comment check =
   Outer_Syntax.local_theory keyword comment

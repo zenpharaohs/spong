@@ -1,0 +1,17 @@
+(* Run from the repository root:
+     isabelle build -d isabelle -d isabelle/witness Spong_Fence_Witness
+     isabelle build_log -H Output Spong_Fence_Witness
+
+   Regenerate the example with:
+     python scripts/fence_witness.py isabelle/certificates/minimal-quartet-b4-0.branch.cert
+*)
+session Spong_Fence_Witness = HOL +
+  sessions
+    Spong_Uphill
+    "HOL-Library"
+  theories
+    Sign_Witness
+    Scaled_Fence
+    Quartet_Fence_Witness
+    Integer_Sign
+    Fast_Sign

@@ -1,0 +1,11 @@
+(* From the repository root:
+     isabelle build -d /path/to/afp/thys -d isabelle -d isabelle/ode \
+       -d isabelle/witness -d isabelle/witness/benchmark Spong_Branch4_Benchmark
+     isabelle build_log -H Output Spong_Branch4_Benchmark
+*)
+session Spong_Branch4_Benchmark = Ordinary_Differential_Equations +
+  sessions
+    Spong_ODE
+    Spong_Fence_Witness
+  theories
+    Branch4_Benchmark

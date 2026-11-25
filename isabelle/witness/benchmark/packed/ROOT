@@ -1,0 +1,12 @@
+(* Build with -d for the AFP, isabelle, isabelle/ode, isabelle/witness,
+   isabelle/witness/benchmark and this directory. *)
+session Spong_Branch4_Packed = Ordinary_Differential_Equations +
+  sessions
+    Spong_Branch4_Benchmark
+  theories
+    Packed_Fan
+    Branch4_Packed
+
+session Spong_Branch4_Packed_Chain in chain = Spong_Branch4_Packed +
+  theories
+    Branch4_Packed_Chain
