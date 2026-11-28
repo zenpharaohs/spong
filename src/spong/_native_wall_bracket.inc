@@ -100,7 +100,10 @@ static PyObject *wall_uniform_object(const spong_wall_bracket_input *input) {
 static PyObject *wall_native_input(PyObject *args,
                                    PyObject *(*run)(const spong_wall_bracket_input *)) {
     PyObject *a, *b, *c, *saddles, *original, *refined;
-    if (!PyArg_ParseTuple(args, "OOOOOO", &a, &b, &c, &saddles, &original, &refined))
+    unsigned int reach_shift = 0, margin_shift = 0;
+    const char *format = run == wall_uniform_object ? "OOOOOO|II" : "OOOOOO";
+    if (!PyArg_ParseTuple(args, format, &a, &b, &c, &saddles, &original, &refined,
+                          &reach_shift, &margin_shift))
         return NULL;
     RationalSequence alpha = {0}, beta = {0}, roots = {0}, outer = {0}, inner = {0};
     RationalText constant = {0};
@@ -122,6 +125,7 @@ static PyObject *wall_native_input(PyObject *args,
         .loss_constant = constant.input,
         .saddle_b = {{roots.input[0], roots.input[1]}, {roots.input[2], roots.input[3]}},
         .original = {outer.input[0], outer.input[1]}, .refined = {inner.input[0], inner.input[1]},
+        .uniform_reach_shift = reach_shift, .uniform_slope_margin_shift = margin_shift,
     };
     answer = run(&input);
 

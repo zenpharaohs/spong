@@ -3,5 +3,5 @@ session Spong_Residual_Replay = Spong_ODE +
   theories Residual_Connection Stable_Infinity Stable_Continuation
     Stable_Transport Stable_Cone_Check Stable_Fences Stable_Connection Stable_Scaled_Fences
     Downhill_Escape Inward_Tail Wall_Bracket
-    Wall_Transport Wall_Taylor Wall_Launch Wall_Uniform Wall_Identity Wall_Variation Wall_Parameter Wall_Connection
+    Wall_Transport Wall_Taylor Wall_Launch Wall_Uniform Wall_Identity Wall_Variation Wall_Parameter Wall_Connection Wall_Similarity
     Mixed_Fences Mixed_Launch Mixed_Connection

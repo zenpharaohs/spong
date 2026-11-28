@@ -14,6 +14,8 @@ typedef struct {
     /* Exact root enclosures from the Morse inventory, B saddle then N saddle. */
     spong_rational_input saddle_b[2][2];
     spong_rational_input original[2], refined[2];
+    /* Optional dyadic launch proposal controls. Zero selects the default. */
+    unsigned int uniform_reach_shift, uniform_slope_margin_shift;
 } spong_wall_bracket_input;
 
 typedef struct {

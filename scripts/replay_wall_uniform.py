@@ -26,12 +26,13 @@ def propose():
 
 
 def theory_text(model, packets, *, comparison=False,
-                import_theory="Spong_Residual_Replay.Wall_Uniform"):
+                import_theory="Spong_Residual_Replay.Wall_Uniform",
+                theory=THEORY, original=ORIGINAL, state_bound=1024):
     if comparison:
         import_theory = "Spong_Residual_Replay.Wall_Parameter"
-    left, right = ORIGINAL
+    left, right = original
     source = [
-        f'theory {THEORY}',
+        f'theory {theory}',
         f'  imports {import_theory} "HOL-Library.Code_Target_Numeral"',
         'begin',
         f'definition L :: real where "L = {_rat(left)}"',
@@ -90,7 +91,7 @@ def theory_text(model, packets, *, comparison=False,
                 f'lemma checked_{name}: "wall_uniform_cells_ok A{i} B{i} mu0 mu1 ({start}) {name} ({end})" by eval',
             ])
             if comparison:
-                source.append(f'lemma bounds_{name}: "list_all (wall_ratio_box_ok A{i} B{i} ({d}) 1024 4) {name}" by eval')
+                source.append(f'lemma bounds_{name}: "list_all (wall_ratio_box_ok A{i} B{i} ({d}) {state_bound} 4) {name}" by eval')
                 if reach is None:
                     reach = f"checked_{name}"
                 else:
@@ -105,7 +106,7 @@ def theory_text(model, packets, *, comparison=False,
                     reach = f"through_{name}"
             start = end
         if comparison:
-            source.extend(family_text(i, d, cell_names, reach))
+            source.extend(family_text(i, d, cell_names, reach, state_bound))
         else:
             source.append(f'lemmas uniform_shot{i} = wall_uniform_shot_sound[OF p_range(1) p_range(2) p_range(3) launch_ok{i} {reach}]')
     checked = "family0 family1" if comparison else "uniform_shot0 uniform_shot1"
@@ -119,7 +120,7 @@ def theory_text(model, packets, *, comparison=False,
     return "\n".join(source) + "\n", payload
 
 
-def family_text(i, direction, names, cells_ok):
+def family_text(i, direction, names, cells_ok, state_bound):
     # Keep the append association used to assemble cells_ok.
     cells = names[0]
     for name in names[1:]:
@@ -130,7 +131,7 @@ def family_text(i, direction, names, cells_ok):
         rf'  "fst (wl_rung launch{i}) - fst (wl_y launch{i}) \<le> wl_reach launch{i}"',
         f'  "wall_unique_critical_ok A{i} B{i} (wl_y launch{i})" by eval+',
         rf'lemma order{i}: "sorted_wrt (\<lambda>V W. wc_start V + wc_step V \<le> wc_start W) {cells}" by eval',
-        f'lemma bounds{i}: "list_all (wall_ratio_box_ok A{i} B{i} ({direction}) 1024 4) {cells}"',
+        f'lemma bounds{i}: "list_all (wall_ratio_box_ok A{i} B{i} ({direction}) {state_bound} 4) {cells}"',
         f'  by (simp only: list_all_append {bounds} simp_thms)',
         f'lemma family{i}:',
         rf'  "\<exists>q. (\<forall>p\<in>{{L..R}}. model.wall_shot_at (smul p A{i}) B{i} (wall_physical_launch p launch{i})',
@@ -141,7 +142,7 @@ def family_text(i, direction, names, cells_ok):
         'proof -',
         r'  have lr: "L \<le> R" by (simp add: L_def R_def frac_le_eq)',
         rf'  have sign: "({direction}::real) = 1 \<or> ({direction}::real) = -1" by simp',
-        r'  have K: "(0::real) \<le> 1024" and M: "(0::real) \<le> 4" by simp_all',
+        rf'  have K: "(0::real) \<le> {state_bound}" and M: "(0::real) \<le> 4" by simp_all',
         f'  have reach: "model.wall_reaches_in (smul p A{i}) B{i}',
         rf'    (\<lambda>z. wall_boxes_at {cells} (p * fst z) (snd z))',
         f'    (wall_physical_rung p (wl_rung launch{i})) (wall_physical_rung p section{i})"',
@@ -157,10 +158,11 @@ LINK_THEORY = "Nonnearest_Wall_Endpoint_Links"
 LINK_MARKER = "SPONG_WALL_ENDPOINT_LINKS_CHECKED"
 
 
-def endpoint_links_text(packets):
-    u, n = THEORY, endpoints.THEORY
+def endpoint_links_text(packets, *, uniform_theory=THEORY, endpoint_theory=endpoints.THEORY,
+                        theory=LINK_THEORY, theorem_prefix="nonnearest_wall"):
+    u, n = uniform_theory, endpoint_theory
     source = [
-        f'theory {LINK_THEORY}',
+        f'theory {theory}',
         f'  imports "Spong_Residual_Replay.Wall_Connection" "{u}" "{n}"',
         'begin',
     ]
@@ -372,7 +374,25 @@ def endpoint_links_text(packets):
         r'\<close>',
         'end',
     ])
-    return "\n".join(source) + "\n"
+    return "\n".join(source).replace("nonnearest_wall_", f"{theorem_prefix}_") + "\n"
+
+
+def linked_theories(model, packets, narrow, *, original=ORIGINAL, theory=LINK_THEORY,
+                    uniform_theory=THEORY, endpoint_theory=endpoints.THEORY,
+                    theorem_prefix="nonnearest_wall", state_bound=1024):
+    source, payload = theory_text(model, packets, comparison=True,
+                                  theory=uniform_theory, original=original, state_bound=state_bound)
+    shots_source, shots_data = endpoints.theory_text(model, narrow, theory=endpoint_theory)
+    renamed = {}
+    for name, data in payload.items():
+        new_name = f"uniform_{name}"
+        source = source.replace(f'"{name}"', f'"{new_name}"')
+        renamed[new_name] = data
+    return {**renamed, **shots_data, f"{uniform_theory}.thy": source,
+            f"{endpoint_theory}.thy": shots_source,
+            f"{theory}.thy": endpoint_links_text(narrow, uniform_theory=uniform_theory,
+                                                 endpoint_theory=endpoint_theory,
+                                                 theory=theory, theorem_prefix=theorem_prefix)}
 
 
 def main():
@@ -386,27 +406,20 @@ def main():
         parser.error(str(error))
     start = perf_counter()
     model, packets = propose()
-    source, payload = theory_text(model, packets, comparison=args.link_endpoints)
     theory, marker = THEORY, MARKER
     if args.link_endpoints:
-        narrow_model, narrow = endpoints.propose(REFINED)
-        shots_source, shots_data = endpoints.theory_text(narrow_model, narrow)
-        renamed = {}
-        for name, data in payload.items():
-            new_name = f"uniform_{name}"
-            source = source.replace(f'"{name}"', f'"{new_name}"')
-            renamed[new_name] = data
-        payload = {**renamed, **shots_data, f"{THEORY}.thy": source,
-                   f"{endpoints.THEORY}.thy": shots_source}
-        source = endpoint_links_text(narrow)
+        _, narrow = endpoints.propose(REFINED)
+        payload = linked_theories(model, packets, narrow)
         theory, marker = LINK_THEORY, LINK_MARKER
+    else:
+        source, payload = theory_text(model, packets)
+        payload[f"{theory}.thy"] = source
     proposed = perf_counter()
     session = IsabelleSession(executable, roots)
     try:
         ready = perf_counter()
         with TemporaryDirectory(prefix="spong-wall-uniform-") as directory:
             directory = Path(directory)
-            (directory / f"{theory}.thy").write_text(source)
             for name, data in payload.items():
                 path = directory / name
                 path.parent.mkdir(parents=True, exist_ok=True)

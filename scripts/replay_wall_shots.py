@@ -20,18 +20,22 @@ def _exact(value):
 
 
 def propose(parameters):
+    model, roots, refined = wall._wall_inputs(parameters)
+    return model, propose_packets(model, roots, wall.ORIGINAL, refined)
+
+
+def propose_packets(model, roots, original, refined):
     from spong import _native
 
-    model, roots, refined = wall._wall_inputs(parameters)
     packets = _native.wall_shot_packets(model.alpha, model.beta, model.C,
-                                       roots, wall.ORIGINAL, refined)
+                                       roots, original, refined)
     for i, packet in enumerate(packets):
         packet["parameter"] = refined[i // 2]
         for field in ("saddle_a", "saddle_b", "slopes", "launch_box", "section_box"):
             packet[field] = list(map(Fraction, packet[field]))
         packet["reach"] = Fraction(packet["reach"])
         packet["launch_b"] = Fraction(packet["launch_b"])
-    return model, packets
+    return packets
 
 
 def _rung(b, limits):

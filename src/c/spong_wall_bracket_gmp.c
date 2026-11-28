@@ -1073,13 +1073,18 @@ static int wall_shots_propose(const spong_wall_bracket_input *in, spong_wall_sho
     mpq_set_ui(one, 1, 1);
     mpq_set_str(margin_q, uniform ? "1/400" : "1/10000000000000", 10);
     const Interval *margin = rational_bounds(&w, margin_q, margin_q);
+    if (uniform && in->uniform_slope_margin_shift)
+        margin = dyadic(&w, 1, in->uniform_slope_margin_shift);
 
     Poly A = input_poly(&w, in->alpha, in->alpha_count), B = input_poly(&w, in->beta, in->beta_count);
     Poly Ap = derivative(&w, A), Bp = derivative(&w, B);
     const Interval *b[] = {input_interval(&w, &in->saddle_b[0][0], &in->saddle_b[0][1]),
                            input_interval(&w, &in->saddle_b[1][0], &in->saddle_b[1][1])};
     const Interval *x[] = {&w.zero, divide(&w, evaluate(&w, B, b[1]), evaluate(&w, A, b[1]))};
-    const Interval *reach = dyadic(&w, 1, uniform ? 15 : 58);
+    unsigned int reach_shift = uniform ? 15 : 58;
+    if (uniform && in->uniform_reach_shift)
+        reach_shift = in->uniform_reach_shift;
+    const Interval *reach = dyadic(&w, 1, reach_shift);
     Mark shot_start = mark(&w);
     size_t count = uniform ? 2 : SPONG_WALL_SHOT_COUNT;
     for (size_t i = 0; i < count && !w.error; ++i) {
@@ -1122,5 +1127,10 @@ int spong_wall_shot_propose(const spong_wall_bracket_input *in, spong_wall_shot_
 }
 
 int spong_wall_uniform_propose(const spong_wall_bracket_input *in, spong_wall_shot_result *out) {
+    if (in && out && (in->uniform_reach_shift > 80 || in->uniform_slope_margin_shift > 100)) {
+        memset(out, 0, sizeof(*out));
+        out->reason = "uniform launch proposal shifts exceed the dyadic precision budget";
+        return -1;
+    }
     return wall_shots_propose(in, out, 1);
 }
