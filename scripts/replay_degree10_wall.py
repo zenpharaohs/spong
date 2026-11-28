@@ -52,6 +52,15 @@ CASES = {
         narrow=(Fraction("10.67933869284676996"), Fraction("10.67933869284676999")),
         reach_shift=35, margin_shift=17, state_bound=2**24,
     ),
+    3: WallCase(
+        section=Fraction(17, 1024), h=Fraction(1, 2), k=2**18,
+        loss_scale=Fraction(1, 2**67), amplitude_sign=-1,
+        saddles=((Fraction("0.01600117"), Fraction("0.01600118")),
+                 (Fraction("0.2246720"), Fraction("0.22467201"))),
+        wide=(Fraction("9.733713640"), Fraction("9.733713646")),
+        narrow=(Fraction("9.73371364306547726"), Fraction("9.73371364306547728")),
+        reach_shift=30, margin_shift=17, state_bound=2**19,
+    ),
 }
 
 
@@ -306,7 +315,7 @@ def main():
         parser.error("--prepare-only requires --write-theories")
     start = perf_counter()
     case = CASES[args.connection]
-    suffix = "" if args.connection == 1 else "_Second"
+    suffix = {1: "", 2: "_Second", 3: "_Third"}[args.connection]
     wall = f"Pocket3_D10{suffix}_Wall"
     theory = f"Pocket3_D10{suffix}_Original_Wall"
     marker = f"SPONG_POCKET3_D10{suffix.upper()}_WALL_CHECKED"

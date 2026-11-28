@@ -9,3 +9,9 @@ session Spong_Pocket3_D10_Second_Chart in "second/chart" = Spong_Residual_Replay
 
 session Spong_Pocket3_D10_Second_Original in "second/original" = Spong_Pocket3_D10_Second_Chart +
   theories Pocket3_D10_Second_Original_Wall
+
+session Spong_Pocket3_D10_Third_Chart in "third/chart" = Spong_Residual_Replay +
+  theories Pocket3_D10_Third_Wall
+
+session Spong_Pocket3_D10_Third_Original in "third/original" = Spong_Pocket3_D10_Third_Chart +
+  theories Pocket3_D10_Third_Original_Wall
