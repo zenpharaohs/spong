@@ -15,3 +15,6 @@ session Spong_Pocket3_D10_Third_Chart in "third/chart" = Spong_Residual_Replay +
 
 session Spong_Pocket3_D10_Third_Original in "third/original" = Spong_Pocket3_D10_Third_Chart +
   theories Pocket3_D10_Third_Original_Wall
+
+session Spong_Pocket3_D10_Exclusions in "exclusions" = Spong_Residual_Replay +
+  theories Pocket3_D10_Exclusions
