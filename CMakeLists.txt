@@ -30,6 +30,7 @@ add_library(spong_core ${SPONG_LIBRARY_TYPE}
     src/c/spong_section.c
     src/c/spong_fence_gmp.c
     src/c/spong_ladder.c
+    src/c/spong_wall_bracket_gmp.c
 )
 add_library(spong::core ALIAS spong_core)
 target_include_directories(spong_core
@@ -51,7 +52,7 @@ set_target_properties(spong_core PROPERTIES
     C_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN YES
     PUBLIC_HEADER
-        "include/spong/spong_trace.h;include/spong/spong_resolution.h;include/spong/spong_exact.h;include/spong/spong_topology.h;include/spong/spong_geometry.h;include/spong/spong_local.h;include/spong/spong_smale.h;include/spong/spong_continue.h;include/spong/spong_gauss2.h;include/spong/spong_potential.h;include/spong/spong_jet.h;include/spong/spong_arrival.h;include/spong/spong_precision_bridge.h;include/spong/spong_analytic_arrival.h;include/spong/spong_rheostat.h;include/spong/spong_rheostat_pair.h;include/spong/spong_section.h;include/spong/spong_fence.h;include/spong/spong_ladder.h"
+        "include/spong/spong_trace.h;include/spong/spong_resolution.h;include/spong/spong_exact.h;include/spong/spong_topology.h;include/spong/spong_geometry.h;include/spong/spong_local.h;include/spong/spong_smale.h;include/spong/spong_continue.h;include/spong/spong_gauss2.h;include/spong/spong_potential.h;include/spong/spong_jet.h;include/spong/spong_arrival.h;include/spong/spong_precision_bridge.h;include/spong/spong_analytic_arrival.h;include/spong/spong_rheostat.h;include/spong/spong_rheostat_pair.h;include/spong/spong_section.h;include/spong/spong_fence.h;include/spong/spong_ladder.h;include/spong/spong_wall_bracket.h"
 )
 if(SPONG_BUILD_SHARED)
     target_compile_definitions(spong_core

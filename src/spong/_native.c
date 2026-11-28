@@ -19,6 +19,7 @@
 #include "spong/spong_resolution.h"
 #include "spong/spong_smale.h"
 #include "spong/spong_topology.h"
+#include "spong/spong_wall_bracket.h"
 
 typedef struct {
     PyObject_HEAD Py_ssize_t na, nap, napp, nb, nbp, nbpp, nn, nnp;
@@ -3555,6 +3556,7 @@ static PyObject *native_chord_rejections(PyObject *self, PyObject *args) {
 #include "_native_analytic_arrival.inc"
 #include "_native_precision_bridge.inc"
 #include "_native_fence.inc"
+#include "_native_wall_bracket.inc"
 
 static PyObject *native_local_solve2(PyObject *self, PyObject *args) {
     (void)self;
@@ -3569,6 +3571,12 @@ static PyObject *native_local_solve2(PyObject *self, PyObject *args) {
 }
 
 static PyMethodDef module_methods[] = {
+    {"wall_bracket", native_wall_bracket, METH_VARARGS,
+     "Check a wall bracket by exact dyadic launch and Taylor transport."},
+    {"wall_shot_packets", native_wall_shot_packets, METH_VARARGS,
+     "Generate exact dyadic endpoint shot packets for independent replay."},
+    {"wall_uniform_packets", native_wall_uniform_packets, METH_VARARGS,
+     "Generate two candidate wall shots over the original parameter interval."},
     {"arrival_chart", native_arrival_chart, METH_VARARGS, "Build an immutable GMP minimum-entry chart."},
     {"precision_bridge", native_precision_bridge, METH_VARARGS, "Propose high-precision Radau bridge cubics."},
     {"arrival_match", native_arrival_match, METH_VARARGS, "Match and evaluate a native analytic arrival proposal."},
