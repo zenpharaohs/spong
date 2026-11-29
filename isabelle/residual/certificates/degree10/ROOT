@@ -4,13 +4,13 @@ session Spong_Pocket3_D10_Chart in "first/chart" = Spong_Residual_Replay +
 session Spong_Pocket3_D10_Original in "first/original" = Spong_Pocket3_D10_Chart +
   theories Pocket3_D10_Original_Wall
 
-session Spong_Pocket3_D10_Second_Chart in "second/chart" = Spong_Residual_Replay +
+session Spong_Pocket3_D10_Second_Chart in "second/chart" = Spong_Pocket3_D10_Original +
   theories Pocket3_D10_Second_Wall
 
 session Spong_Pocket3_D10_Second_Original in "second/original" = Spong_Pocket3_D10_Second_Chart +
   theories Pocket3_D10_Second_Original_Wall
 
-session Spong_Pocket3_D10_Third_Chart in "third/chart" = Spong_Residual_Replay +
+session Spong_Pocket3_D10_Third_Chart in "third/chart" = Spong_Pocket3_D10_Second_Original +
   theories Pocket3_D10_Third_Wall
 
 session Spong_Pocket3_D10_Third_Original in "third/original" = Spong_Pocket3_D10_Third_Chart +
@@ -18,3 +18,20 @@ session Spong_Pocket3_D10_Third_Original in "third/original" = Spong_Pocket3_D10
 
 session Spong_Pocket3_D10_Exclusions in "exclusions" = Spong_Residual_Replay +
   theories Pocket3_D10_Exclusions
+
+session Spong_Pocket3_D10_Classification in "classification/proofs" =
+  Spong_Pocket3_D10_Third_Original +
+  sessions Spong_Pocket3_D10_Exclusions
+  theories
+    Pocket3_D10_Right_Flank
+    Pocket3_D10_Reference_Comparison
+    Pocket3_D10_Classification
+    Pocket3_D10_Mixed_Quadrant
+    Pocket3_D10_Confinement
+    Pocket3_D10_Endpoint_Isolators
+    Pocket3_D10_Exact_Strip
+    Pocket3_D10_Saddle_Direction
+    Pocket3_D10_Normalized_Pair
+    Pocket3_D10_Checked_Reference
+    Pocket3_D10_Rotated_Comparison
+    Pocket3_D10_Global_Walls

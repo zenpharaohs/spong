@@ -1,9 +1,10 @@
 # Pocket3 degree-10 rheostat walls
 
-These are the Isabelle theories and exact launch and Taylor transport packets
-accepted for all three connections. The final theories prove a complete saddle
-connection in the original coordinates, uniqueness in the wider checked
-bracket, and a positive derivative of the signed shooting gap at the wall.
+The archived Isabelle theories and exact launch and Taylor transport packets
+prove a complete saddle connection in the original coordinates for each of
+the three wall pairs. Each connection occurs at exactly one positive
+rheostat parameter, and the derivative of the signed shooting gap is positive
+there.
 
 | Connection | Saddle coordinates in b, approximately | Exact refined bracket for the chart parameter |
 | --- | --- | --- |
@@ -31,6 +32,29 @@ Each candidate target lies below its branch's lower bound. The
 `pocket3_no_connection` theorems use the target bounds from the three
 original-coordinate wall certificates above.
 
+## Six-pair classification
+
+`degree10_global_six_pair_classification` states all six results for the same
+original-coordinate loss and definition of saddle connection. For each
+wall pair it proves an exact parameter in the refined bracket, a positive
+derivative of the shooting gap there, and exclusion at every other positive
+parameter. It excludes the other three saddle pairs for every positive
+parameter.
+
+The endpoint isolators identify the same saddles for all positive rheostat
+parameters in normalized amplitude coordinates. The exact-strip theorems
+confine every complete connection to the open interval between the two
+saddle b-coordinates. The archived reference connection has strictly
+increasing b throughout that interval.
+
+At each saddle the limiting slope of any competing orbit is the positive
+slope for the appropriately oriented saddle linearization. Those slopes
+increase strictly with Λ². For distinct parameters the inequalities put
+the competing orbit on opposite sides of the reference near the two
+saddles. The one-way crossing rule rules out that change of sides.
+The comparison allows a competing orbit to reverse its b-direction
+inside the strip.
+
 ## Isabelle replay
 
 From the repository root, replay the archived packets with Isabelle2026 and
@@ -42,8 +66,7 @@ isabelle build -d "$SPONG_AFP_THYS" \
   -d isabelle -d isabelle/ode -d isabelle/witness \
   -d isabelle/residual -d isabelle/residual/replay \
   -d isabelle/residual/certificates/degree10 \
-  Spong_Pocket3_D10_Original Spong_Pocket3_D10_Second_Original \
-  Spong_Pocket3_D10_Third_Original Spong_Pocket3_D10_Exclusions
+  Spong_Pocket3_D10_Classification
 ```
 
 With Spong's native extension built, run
