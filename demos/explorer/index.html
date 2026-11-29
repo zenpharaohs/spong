@@ -319,6 +319,7 @@
 
     <div class="panel">
       <p class="cap">Skeleton and fates <span class="rhs" id="fatesInfo"></span></p>
+      <p id="residualStatus" class="status" role="status" hidden></p>
       <div style="max-height:300px;overflow:auto">
         <table id="fates"></table>
       </div>
@@ -770,13 +771,83 @@ function sampleBatch(n, kind){
   return xs;
 }
 
-let seq = 0, inflight = null;
+let seq = 0, inflight = null, residualPoll = null;
 // `change` on a coefficient field fires on blur even when nothing was edited.
 // That issued a recompute of whatever was in the boxes, which could land
 // AFTER a preset request and set the status and panels from the wrong model
 // while the preset's own request was still running.  Requests are only sent
 // when the text has actually changed since the last one.
 const lastSent = { f: null, g: null, n: null };
+
+async function pollResidualChecks(data, id, signal) {
+  const keys = [...new Set(data.branches.map(b => b.residual_job).filter(Boolean))];
+  if (!keys.length) return;
+  const signature = keys.slice().sort().join(",");
+  if (residualPoll?.id === id && residualPoll.signature === signature) return;
+  const poll = {id, signature};
+  residualPoll = poll;
+  const el = els("residualStatus");
+  el.hidden = false;
+  el.textContent = "Checking certificates…";
+  try {
+    while (id === seq && residualPoll === poll) {
+      const checks = await Promise.all(keys.map(async key => {
+        const r = await fetch("/residual/status", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({id: key}), signal
+        });
+        if (!r.ok) throw new Error("Verification status unavailable");
+        return r.json();
+      }));
+      if (id !== seq || residualPoll !== poll) return;
+      el.textContent = checks.map(c => {
+        if (c.kind === "mixed_connection") {
+          const saddle = `saddle at b = ${c.saddle_b.toPrecision(6)}`;
+          const proofStart = c.origin === "trace capture" ? "original rung from " + saddle : saddle;
+          const direction = c.direction > 0 ? "increasing b" : "decreasing b";
+          const label = `Spong exact replay · ${saddle}, ${direction}`;
+          const entranceFallback = c.fallback_reason === "six_proposal_entrance";
+          const launch = c.narrowed ? " · narrower launch" : entranceFallback ? " · original launch" : "";
+          const fallback = entranceFallback ? " · close-pass after six-proposal refusal"
+            : c.continuation === "close-pass" ? " · close-pass fallback" : "";
+          const split = c.subsegments ? ` · ${c.subsegments} rung subsegments` : "";
+          if (c.status === "verified") {
+            const target = `minimum at b = ${c.minimum_b.toPrecision(6)}`;
+            if (c.isabelle_status === "verified") {
+              const handoff = c.oblique_fences ? " · oblique handoff" : "";
+              return `Isabelle · ${proofStart}${launch}${fallback}${handoff}${split} · ${target} checked`;
+            }
+            const proof = c.isabelle_status ? ` · Isabelle ${c.isabelle_status}` : "";
+            return `${label}${launch}${fallback}${split} · ${target} checked${proof}`;
+          }
+          if (c.status === "tracing") return `${label}${launch}${fallback} · tracing…`;
+          if (c.status === "checking") return `${label}${launch}${fallback}${split} · checking…`;
+          return `${label}${launch}${fallback} · ${c.status}${c.detail ? " · " + c.detail : ""}`;
+        }
+        if (c.status === "unavailable" && c.detail) return c.detail;
+        if (c.status === "tracing") return c.hybrid_refusal
+          ? "Spong · trying the mixed-chart fallback…" : "Isabelle · hybrid tracing from the original rung…";
+        const target = c.target_b ? " (b " + c.target_b.map(b => b.toPrecision(5)).join("–") + ")" : "";
+        const source = c.origin === "trace capture"
+          ? " from saddle b = " + c.saddle_b.toPrecision(6) + (c.direction > 0 ? ", b ↑" : ", b ↓") : "";
+        if (c.status === "verified")
+          return `Isabelle · rung${source} to capture${target} checked in ${c.check_seconds.toFixed(2)} s`;
+        return `Isabelle · rung${source} to capture${target} ${c.status}`;
+      }).join(" · ");
+      el.title = checks.map(c => c.detail || c.isabelle_detail || (c.kind === "mixed_connection" && c.isabelle_status === "verified"
+        ? `Isabelle proved capture from the ${c.origin === "trace capture" ? "original rung" : "saddle"} through ${c.pieces} fences in ${c.isabelle_check_seconds.toFixed(2)} s.`
+        : c.kind === "mixed_connection" && c.status === "verified"
+        ? `Spong checked the launch block, ${c.pieces} fences and links, and the capture. Trace ${c.trace_seconds.toFixed(3)} s, replay ${c.check_seconds.toFixed(3)} s.`
+        : "")).filter(Boolean).join("\n");
+      if (!checks.some(c => ["tracing", "queued", "checking"].includes(c.status)
+        || ["queued", "checking"].includes(c.isabelle_status))) return;
+      await new Promise(resolve => setTimeout(resolve, 450));
+    }
+  } catch (err) {
+    if (err.name !== "AbortError" && id === seq && residualPoll === poll)
+      el.textContent = "Verification status unavailable";
+  }
+}
 
 async function recompute(_unused, zooName, separated){
   if (!zooName && CANDIDATE && !WALL && !separated
@@ -791,6 +862,8 @@ async function recompute(_unused, zooName, separated){
   inflight = new AbortController();
   const signal = inflight.signal;
   const st = els("status");
+  els("residualStatus").hidden = true;
+  els("residualStatus").title = "";
   S.stale = true;
   S.allocator = null; S.allocatorModelBody = null;
   els("auditEndpoints").disabled = true;
@@ -847,6 +920,7 @@ async function recompute(_unused, zooName, separated){
     if (id !== seq) return;
     if (preview.error){ st.className = "status err"; st.textContent = preview.error; return; }
     apply(preview, zooName);
+    void pollResidualChecks(preview, id, signal);
     // psi and Morse are decided by the enumeration, upstream of the geometry
     // ladder, so a non-Morse model can be reported at once rather than after
     // a certification that was never going to apply to it.
@@ -865,6 +939,7 @@ async function recompute(_unused, zooName, separated){
     if (id !== seq) return;
     if (final.error){ st.className = "status err"; st.textContent = final.error; return; }
     apply(final, zooName);
+    void pollResidualChecks(final, id, signal);
     const [fs, ft] = certStateFor(final);
     setCert(fs, ft);
     st.className = "status";

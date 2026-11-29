@@ -64,6 +64,7 @@ if str(REPO) not in sys.path:
 from demos import optimizer_moustaches as optimizer_gallery
 from demos import saddle_connection_triptych as saddle_wall
 from demos import thompson_moustaches as allocator_demo
+from demos.explorer import residual_verify
 
 try:                                                 # exact C core
     from spong import _native
@@ -87,6 +88,7 @@ _CACHE: dict = {}
 _CACHE_MAX = 24
 _TAILS: dict = {}
 _TRACED: dict = {}
+_RESIDUAL = residual_verify.ResidualVerifier()
 
 # Enumeration and materialized stubs are shared between the preview and the
 # final stage of the same model: they are upstream of the geometry ladder and
@@ -243,6 +245,7 @@ def _branches(p, max_pts: int = 200000):
                     "saddle_b": br.diag.get("saddle_b"),
                     "direction": br.diag.get("unstable_direction"),
                     "stable_sign": br.diag.get("stable_sign"),
+                    "residual_job": br.diag.get("residual_job"),
                     "target": br.diag.get("target"),
                     "connection_ok": bool(br.certs.get("connection_ok", False)),
                     "n_traced": n, "stride": step,
@@ -1143,6 +1146,7 @@ def compute(payload: dict) -> dict:
         if len(_ENUM) > _ENUM_MAX:
             _ENUM.pop(next(iter(_ENUM)))
     t2 = time.perf_counter()
+    on_capture = None if payload.get("wall_limit") else _RESIDUAL.start_capture
 
     if stage == "preview":
         # Geometry only, no audit.  The audit is the cost -- 714s of an 808s
@@ -1153,7 +1157,7 @@ def compute(payload: dict) -> dict:
         p = portrait.compute(
             m, view=trace_view, geometry_level=0, _enumeration=enumeration,
             _display_view=display_view, _genericity=atlas.genericity(m),
-            _skip_audit=True)
+            _skip_audit=True, _on_capture=on_capture)
         if not payload.get("wall_limit"):
             _TRACED[key] = p.branches
             if len(_TRACED) > _ENUM_MAX:
@@ -1163,7 +1167,8 @@ def compute(payload: dict) -> dict:
         # enumeration, same box.  Only the audit is left to do.
         p = portrait.certified_compute(
             m, view=trace_view, _enumeration=enumeration,
-            _branches=(None if payload.get("wall_limit") else _TRACED.pop(key, None)))
+            _branches=(None if payload.get("wall_limit") else _TRACED.pop(key, None)),
+            _on_capture=on_capture)
     # The pair a wall family is about, identified on the ORDINARY portrait
     # before any wall-limit surgery removes one of them.
     wall_pair = _wall_pair(payload, p)
@@ -1336,12 +1341,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if self.path not in ("/portrait", "/trace", "/allocator",
-                             "/allocator/endpoints"):
+                             "/allocator/endpoints", "/residual/status"):
             self._send(404, "not found", "text/plain")
             return
         n = int(self.headers.get("Content-Length", 0))
         try:
             payload = json.loads(self.rfile.read(n) or b"{}")
+            if self.path == "/residual/status":
+                job = _RESIDUAL.status(payload["id"])
+                self._send(200 if job else 404, json.dumps(job), "application/json")
+                return
             result = (trace(payload) if self.path == "/trace"
                       else allocator_endpoint_audit(payload)
                       if self.path == "/allocator/endpoints"
@@ -1374,6 +1383,9 @@ def main() -> int:
         srv.serve_forever()
     except KeyboardInterrupt:
         print()
+    finally:
+        srv.server_close()
+        _RESIDUAL.close()
     return 0
 
 

@@ -11,6 +11,69 @@ from demos.explorer import serve
 from spong import stable_tails, zoo
 
 
+def test_ordinary_capture_submits_original_mixed_rung_and_reuses_job(monkeypatch):
+    from fractions import Fraction
+    from threading import Event
+
+    from demos.explorer.residual_verify import ResidualVerifier
+    from spong import launch
+
+    if not hasattr(launch._native, "FencePlan"):
+        pytest.skip("the exact native checker is unavailable")
+    verifier = ResidualVerifier()
+    verifier.isabelle = "isabelle-test"
+    submitted = {}
+    event = Event()
+
+    def check(key, encoded, queued, started, *, mixed):
+        submitted[key] = mixed
+        if mixed[2] is not None and len(mixed[2].splitlines()) > 1:
+            event.set()
+
+    monkeypatch.setattr(verifier, "_check", check)
+    for name in ("_CACHE", "_TRACED", "_ENUM"):
+        monkeypatch.setattr(serve, name, {})
+    monkeypatch.setattr(serve, "_RESIDUAL", verifier)
+
+    payload = {"zoo": "minimal-quartet"}
+    try:
+        preview = serve.compute({**payload, "stage": "preview"})
+        final = serve.compute(payload)
+        captures = {branch["residual_job"]: branch for branch in preview["branches"]
+                    if branch["term"] == "capture" and branch["residual_job"]}
+        assert captures
+        assert {branch["residual_job"] for branch in final["branches"] if branch["residual_job"]} == set(captures)
+        assert event.wait(10), [verifier.status(key) for key in captures]
+    finally:
+        verifier.close()
+
+    f, g, _, spec, model_key = serve._resolve(payload)
+    model = serve._model_for(model_key, f, g, spec)
+    enumeration = serve._ENUM[model_key]
+    for key, (source, _, fence_data) in submitted.items():
+        branch = captures[key]
+        status = verifier.status(key)
+        saddle = next(p for p in enumeration.saddles if p.b == branch["saddle_b"])
+        witness, _ = launch.first_fence_with_launch_retry(
+            model, enumeration, saddle, branch["direction"], lambda _: True)
+        assert status["origin"] == "trace capture"
+        assert status["scope"] == "original rung to capture"
+        assert tuple(tuple(map(Fraction, point)) for point in status["original_rung"]) == witness.rung
+        assert status["minimum_b"] == branch["target"][1]
+        assert "theorem rung_to_capture" in source
+        if status["pieces"]:
+            assert status["isabelle_replay_format"] == "packed"
+            rows = [row.split(maxsplit=2) for row in fence_data.splitlines()]
+            assert [int(index) for index, _, _ in rows] == list(range(len(rows)))
+            assert sum(int(count) for _, count, _ in rows) == status["pieces"]
+            assert 'external_file "mixed_fences.data"' in source
+            assert f"Mixed_Packed_Data.load {len(rows)}" in source
+            assert "fence_part_0_checked[THEN conjunct1]" in source
+            assert "fence_part_0_checked[THEN conjunct2]" in source
+            assert "MX_Fence (" not in source
+            assert "C_def chain_out fence_part_" in source
+
+
 def test_stable_growth_trims_an_unresolved_chord(monkeypatch):
     from spong import charts
 

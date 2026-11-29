@@ -215,6 +215,34 @@ proof -
   with T show ?thesis by (intro exI[of _ T]) simp
 qed
 
+theorem mx_capture_connection_forward:
+  assumes inv: "inventory_ok 12 pA pB start cells"
+    and member: "(ml,mh,True) \<in> set (root_intervals start cells)"
+    and only: "mx_only_root (root_intervals start cells) (ml,mh,True) bl bh"
+    and walls: "mx_capture_walls pA pB C level (al,ah,bl,bh)"
+    and check: "mx_capture_rung pA pB C level (al,ah,bl,bh) (mx_chain_out R Fs)"
+    and chain: "mx_chain_ok pA pB R Fs"
+    and p: "mx_on_rung R p" "{0..} \<subseteq> gradient.existence_ivl 0 p"
+  defines "q \<equiv> (THE z. mx_critical ml mh z)"
+  shows "mx_critical ml mh q"
+    and "v \<noteq> 0 \<or> w \<noteq> 0 \<Longrightarrow> 0 < hessian_form (fst q) (snd q) v w"
+    and "\<exists>T\<ge>0. mx_on_rung (mx_chain_out R Fs) (gradient.flow 0 p T) \<and>
+       (gradient.flow 0 p \<longlongrightarrow> q) at_top"
+proof -
+  note uniq = inventory_unique_critical[OF inv member]
+  show crit: "mx_critical ml mh q" unfolding q_def by (rule theI'[OF uniq])
+  show "v \<noteq> 0 \<or> w \<noteq> 0 \<Longrightarrow> 0 < hessian_form (fst q) (snd q) v w"
+    using crit inventory_hessian_type[OF inv member, of "snd q" "fst q"] by auto
+  let ?f = "gradient.flow 0 p"
+  have orb: "orbit_on {0..} (\<lambda>t. fst (?f t)) (\<lambda>t. snd (?f t))"
+    by (rule gradient_flow_orbit[OF p(2)])
+  have entry: "mx_on_rung R (fst (?f 0),snd (?f 0))" using p(1) by simp
+  show "\<exists>T\<ge>0. mx_on_rung (mx_chain_out R Fs) (?f T) \<and>
+      (?f \<longlongrightarrow> q) at_top"
+    using mx_capture_orbit[OF inv member only walls check chain orb entry]
+    by (simp add: q_def)
+qed
+
 theorem mx_capture_connection:
   assumes inv: "inventory_ok 12 pA pB start cells"
     and member: "(ml,mh,True) \<in> set (root_intervals start cells)"
@@ -228,29 +256,17 @@ theorem mx_capture_connection:
     and "v \<noteq> 0 \<or> w \<noteq> 0 \<Longrightarrow> 0 < hessian_form (fst q) (snd q) v w"
     and "\<exists>T\<ge>0. mx_on_rung (mx_chain_out R Fs) (gradient.flow 0 p T) \<and>
        (gradient.flow 0 p \<longlongrightarrow> q) at_top"
-proof -
-  note uniq = inventory_unique_critical[OF inv member]
-  show crit: "mx_critical ml mh q" unfolding q_def by (rule theI'[OF uniq])
-  show "v \<noteq> 0 \<or> w \<noteq> 0 \<Longrightarrow> 0 < hessian_form (fst q) (snd q) v w"
-    using crit inventory_hessian_type[OF inv member, of "snd q" "fst q"] by auto
-  let ?f = "gradient.flow 0 p"
-  have orb: "orbit_on {0..} (\<lambda>t. fst (?f t)) (\<lambda>t. snd (?f t))"
-    by (rule gradient_flow_orbit) (simp add: p)
-  have entry: "mx_on_rung R (fst (?f 0),snd (?f 0))" using p(1) by simp
-  show "\<exists>T\<ge>0. mx_on_rung (mx_chain_out R Fs) (?f T) \<and>
-      (?f \<longlongrightarrow> q) at_top"
-    using mx_capture_orbit[OF inv member only walls check chain orb entry]
-    by (simp add: q_def)
-qed
+  using mx_capture_connection_forward[OF inv member only walls check chain p(1)] p(2)
+  unfolding q_def by simp_all
 
-theorem mx_partition_connection:
+theorem mx_partition_connection_forward:
   assumes inv: "inventory_ok 12 pA pB start cells"
     and member: "(ml,mh,True) \<in> set (root_intervals start cells)"
     and only: "mx_only_root (root_intervals start cells) (ml,mh,True) bl bh"
     and walls: "mx_capture_walls pA pB C level (al,ah,bl,bh)"
     and check: "mx_split_ok pA pB C level (al,ah,bl,bh) depth (mx_chain_out R Fs) tails"
     and chain: "mx_chain_ok pA pB R Fs"
-    and p: "mx_on_rung R p" "gradient.existence_ivl 0 p = UNIV"
+    and p: "mx_on_rung R p" "{0..} \<subseteq> gradient.existence_ivl 0 p"
   defines "q \<equiv> (THE z. mx_critical ml mh z)"
   shows "\<exists>T\<ge>0. (\<exists>(S,Gs)\<in>set (zip (mx_partition depth (mx_chain_out R Fs)) tails).
        mx_on_rung (mx_chain_out S Gs) (gradient.flow 0 p T)) \<and>
@@ -259,7 +275,7 @@ proof -
   let ?f = "gradient.flow 0 p"
   let ?a = "\<lambda>t. fst (?f t)" let ?b = "\<lambda>t. snd (?f t)"
   let ?parts = "mx_partition depth (mx_chain_out R Fs)"
-  have orb: "orbit_on {0..} ?a ?b" by (rule gradient_flow_orbit) (simp add: p)
+  have orb: "orbit_on {0..} ?a ?b" by (rule gradient_flow_orbit[OF p(2)])
   have entry: "mx_on_rung R (?a 0,?b 0)" using p(1) by simp
   from mx_chain_reaches[OF chain orb entry] obtain t where t: "0 \<le> t"
     "mx_on_rung (mx_chain_out R Fs) (?a t,?b t)" by blast
@@ -282,6 +298,21 @@ proof -
     by (intro bexI[of _ "(?S,?G)"]) (use T(2) pair in simp_all)
   with T(3) order_trans[OF t(1) T(1)] show ?thesis by (intro exI[of _ T]) simp
 qed
+
+theorem mx_partition_connection:
+  assumes inv: "inventory_ok 12 pA pB start cells"
+    and member: "(ml,mh,True) \<in> set (root_intervals start cells)"
+    and only: "mx_only_root (root_intervals start cells) (ml,mh,True) bl bh"
+    and walls: "mx_capture_walls pA pB C level (al,ah,bl,bh)"
+    and check: "mx_split_ok pA pB C level (al,ah,bl,bh) depth (mx_chain_out R Fs) tails"
+    and chain: "mx_chain_ok pA pB R Fs"
+    and p: "mx_on_rung R p" "gradient.existence_ivl 0 p = UNIV"
+  defines "q \<equiv> (THE z. mx_critical ml mh z)"
+  shows "\<exists>T\<ge>0. (\<exists>(S,Gs)\<in>set (zip (mx_partition depth (mx_chain_out R Fs)) tails).
+       mx_on_rung (mx_chain_out S Gs) (gradient.flow 0 p T)) \<and>
+       (gradient.flow 0 p \<longlongrightarrow> q) at_top"
+  using mx_partition_connection_forward[OF inv member only walls check chain p(1)] p(2)
+  unfolding q_def by simp_all
 
 end
 

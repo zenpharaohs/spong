@@ -295,7 +295,7 @@ def _capture_radius(e: sturm.Enumeration, ds: float) -> float:
 
 def _trace_branches(m: Model, e, box, display_view, geometry_level: int,
                     arrival_policy: str, _potential_clock=None,
-                    _potential_n_levels=None) -> list:
+                    _potential_n_levels=None, _on_capture=None) -> list:
     """Every separatrix of the portrait, stable then unstable."""
     branches = []
     # Stable separatrices are computed first for readability of this routine,
@@ -472,6 +472,10 @@ def _trace_branches(m: Model, e, box, display_view, geometry_level: int,
         br.diag["saddle_b"] = s.b
         br.diag["unstable_direction"] = direction
         br.diag["branch_sec"] = time.perf_counter() - t0
+        if _on_capture is not None and br.term == "capture" and br.certs["connection_ok"]:
+            job = _on_capture(m, e, s, direction, destination)
+            if job is not None:
+                br.diag["residual_job"] = job
         return br
 
     unstable_tasks = [(s, direction)
@@ -528,7 +532,8 @@ def compute(m: Model, view=None, geometry_level: int = 0,
             pair_contact_policy: str = "order_sweep",
             _potential_clock=None,
             _potential_n_levels: int | None = None,
-            arrival_policy: str = 'legacy', _branches=None) -> Portrait:
+            arrival_policy: str = 'legacy', _branches=None,
+            _on_capture=None) -> Portrait:
     """Compute the certified portrait inside the §8b box contract.
 
     _skip_audit returns the geometry with NO topology certificate.  It exists
@@ -561,7 +566,7 @@ def compute(m: Model, view=None, geometry_level: int = 0,
     branches = (list(_branches) if _branches is not None else
                 _trace_branches(m, e, box, display_view, geometry_level,
                                 arrival_policy, _potential_clock,
-                                _potential_n_levels))
+                                _potential_n_levels, _on_capture))
 
     p = Portrait(m, e, branches, box,
                  view if view is not None else display_view)
@@ -637,7 +642,7 @@ def certified_compute(m: Model, view=None, max_geometry_level: int = 2,
                       _enumeration=None,
                       pair_contact_policy: str = "order_sweep",
                       arrival_policy: str = 'legacy',
-                      _branches=None) -> Portrait:
+                      _branches=None, _on_capture=None) -> Portrait:
     """Step up the portraitist until topology certifies or explicitly refuse.
 
     _branches, when given, are the separatrices at geometry level 0.
@@ -663,7 +668,7 @@ def certified_compute(m: Model, view=None, max_geometry_level: int = 2,
             m, view=view, geometry_level=level, _enumeration=enumeration,
             _display_view=display_view, _genericity=genericity,
             pair_contact_policy=pair_contact_policy, arrival_policy=arrival_policy,
-            _branches=(_branches if level == 0 else None))
+            _branches=(_branches if level == 0 else None), _on_capture=_on_capture)
         top = result.ledger["topology"]
         attempts.append({
             "geometry_level": level, "status": top["status"],

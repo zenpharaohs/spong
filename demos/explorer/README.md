@@ -50,6 +50,20 @@ The status line carries the resolution reason alongside the status:
 and `topology_contact` (two branches too close to separate) are different
 findings.
 
+## Isabelle branch replay
+
+An ordinary portrait submits a background proof for a retained finite
+capture. The shared tracer checks the original launch block and follows
+its exit rung to the same minimum. For a mixed-chart trace, the inspector
+sends packed fence geometry and integer-scaled wall coefficients. Isabelle
+checks the exact field identities, signs, and rung links before proving
+capture from every point on the original rung. The portrait audit checks
+the displayed curve independently.
+
+The Skeleton and fates panel reports the background verdict. The
+inspector reuses jobs across preview, final rendering, and redraws of the
+same loss. It uses the Isabelle and AFP settings below.
+
 ## Isabelle rheostat wall replay
 
 The command-line replay uses `SPONG_ISABELLE`, `PATH`, or

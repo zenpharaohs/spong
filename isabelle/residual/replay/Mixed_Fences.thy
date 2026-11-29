@@ -517,6 +517,15 @@ fun mx_chain_out where
   "mx_chain_out R [] = R"
 | "mx_chain_out R (F#Fs) = mx_chain_out (mx_out F) Fs"
 
+lemma mx_chain_out_append:
+  "mx_chain_out R (Fs @ Gs) = mx_chain_out (mx_chain_out R Fs) Gs"
+  by (induction Fs arbitrary: R) simp_all
+
+lemma mx_chain_ok_append:
+  "mx_chain_ok A B R (Fs @ Gs) \<longleftrightarrow>
+    mx_chain_ok A B R Fs \<and> mx_chain_ok A B (mx_chain_out R Fs) Gs"
+  by (induction Fs arbitrary: R) simp_all
+
 context model
 begin
 
