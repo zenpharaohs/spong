@@ -1,6 +1,6 @@
-(* The checker and replay through capture can be built without AFP:
+(* The residual-patch checker can be built without AFP:
      isabelle build -d isabelle -d isabelle/residual Spong_Residual
 *)
 session Spong_Residual in core = Spong_Uphill +
   sessions "HOL-Library" "HOL-Analysis"
-  theories Residual Residual_Check Residual_Int Residual_Energy Residual_Scaled Directed067_Data Directed067
+  theories Residual Residual_Check Residual_Int Residual_Energy Residual_Scaled Directed067_Data

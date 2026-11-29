@@ -1,0 +1,7 @@
+(* Replay the frozen regression with the Isabelle2026 AFP:
+     isabelle build -d /path/to/afp/thys -d isabelle -d isabelle/ode \
+       -d isabelle/witness -d isabelle/residual -d isabelle/residual/replay \
+       -d isabelle/residual/flow Spong_Residual_Flow
+*)
+session Spong_Residual_Flow = Spong_Residual_Replay +
+  theories Directed067_Flow
