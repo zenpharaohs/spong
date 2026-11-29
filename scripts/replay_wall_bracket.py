@@ -2,11 +2,9 @@
 
 import argparse
 import json
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from time import perf_counter
 
-from scripts.isabelle_replay import IsabelleSession, _point, _rat, replay_environment
+from scripts.isabelle_replay import _point, _rat, replay_payload
 from scripts.certify_wall_bracket import REFINED, certify_wall
 
 
@@ -66,23 +64,14 @@ def main():
     parser.add_argument("--upper", default=REFINED[1], help="exact upper endpoint in Lambda")
     args = parser.parse_args()
 
-    try:
-        executable, roots = replay_environment()
-    except RuntimeError as error:
-        parser.error(str(error))
-
     started = perf_counter()
     certificate = certify_wall((args.lower, args.upper))
     enclosed = perf_counter()
-    session = IsabelleSession(executable, roots)
+    payload = {THEORY + ".thy": theory_text(certificate)}
     try:
-        ready = perf_counter()
-        with TemporaryDirectory(prefix="spong-wall-") as directory:
-            Path(directory, THEORY + ".thy").write_text(theory_text(certificate))
-            session.check(directory, THEORY, MARKER)
-        checked = perf_counter()
-    finally:
-        session.close()
+        startup, checked = replay_payload(payload, THEORY, MARKER, timeout=180)
+    except RuntimeError as error:
+        parser.exit(1, f"{error}\n")
 
     print(json.dumps({
         **certificate,
@@ -90,8 +79,8 @@ def main():
         "wall_existence_and_uniqueness": "conditional on the shooting hypotheses",
         "scope": "comparison, continuity from supplied derivative bounds, and endpoint sign arithmetic",
         "enclosure_seconds": enclosed - started,
-        "isabelle_session_seconds": ready - enclosed,
-        "isabelle_replay_seconds": checked - ready,
+        "isabelle_session_seconds": startup,
+        "isabelle_replay_seconds": checked,
     }, indent=2))
 
 

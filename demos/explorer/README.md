@@ -56,63 +56,25 @@ The command-line replay uses `SPONG_ISABELLE`, `PATH`, or
 `~/Isabelle2026/bin/isabelle`. Set `SPONG_AFP_THYS` for an AFP checkout
 that is not registered with Isabelle.
 
-Run `python -m scripts.certify_wall_bracket` to check the uniform comparison
-conditions over the original rational bracket and the signs at the two
-refined endpoints. The native C/GMP checker encloses both shots with dyadic
-interval arithmetic and bounds the oriented graph derivative from above in the
-state variable, including at arbitrarily small distances from the saddle.
-Positive velocity in the two graph tubes allows scalar comparison in the
-rheostat parameter and ties the signs to the midpoint loss section. Pass
-`--lower` and `--upper` to check a different pair of exact endpoints.
+Run `python -m scripts.replay_wall` for the complete nonnearest wall proof.
+The command checks the uniform saddle launches and Taylor transport on the
+original bracket, the four shots at the refined endpoints, and agreement of
+the uniform and narrow shots at the common section. It proves
+`nonnearest_wall_unique`, `nonnearest_wall_connection`, and
+`nonnearest_wall_transverse` in one replay. The unique parameter lies strictly
+inside the refined bracket. The connection exists for all time with the two
+identified saddles as limits, and the signed gap has a strictly positive
+derivative at the wall.
 
-Run `python -m scripts.replay_wall_bracket` to regenerate those enclosures
-and submit the four crossing intervals to Isabelle. Isabelle checks the
-rational parameter bounds, recomputes both endpoint signs, and applies its
-shooting comparison and unique-zero theorem. The theorem derives continuity
-in the parameter from a one-sided state derivative bound and a bound on
-parameter forcing. It takes the uniform graph shots, their launch and
-velocity conditions, the derivative bounds, and endpoint membership as
-hypotheses. This replay takes the bounds and enclosures from the native checker.
+Use `--connection 1`, `--connection 2`, or `--connection 3` to replay a
+Pocket3 degree-10 wall, including its transformation back to the original
+loss coordinates. The archived six-pair classification uses those three
+certificates to prove global uniqueness and the remaining exclusions.
 
-Run `python -m scripts.replay_wall_shots` to check the shots themselves.
-At each endpoint parameter, Isabelle isolates both saddles, checks the
-launch cones, validates the Taylor-polynomial fences to the common `b = 0`
-section, and proves the crossing order. The native C/GMP backend proposes
-the four packets, and Python writes their Isabelle theories and data. The
-arithmetic checks use Isabelle's built-in code evaluation over the entire
-strips. The endpoint theorems give an orbit from each saddle to its checked
-section interval.
-
-Run `python -m scripts.replay_wall_uniform` for the whole original bracket.
-It checks the two saddle launch cones and the continuation to `b = 0` for
-every parameter in the bracket. Each fence residual is affine in
-`Lambda²`, so the Isabelle proof extends the exact sign checks at the two
-extreme values to the entire interval. Pass `--link-endpoints` to replay the
-four narrow shots in the same Isabelle session. At each refined endpoint,
-Isabelle proves that the narrow and uniform launches share a saddle and agree
-inside the uniform cone. Flow uniqueness carries this equality to `b = 0`.
-The checked section signs then apply to the uniform shooting gap, with each
-crossing expressed in the fixed coordinate `x = Lambda * a`.
-The same replay checks the sign, magnitude, and one-sided state derivative
-bound for the graph field throughout the launch cones and the transport
-boxes. Isabelle uses these bounds to prove continuity and strict increase
-of the shooting gap over the original bracket. Its theorem
-`nonnearest_wall_unique` gives exactly one parameter in the original bracket
-where the two checked shots meet at `b = 0`, and places it strictly inside the
-refined bracket.
-
-At that parameter, `nonnearest_wall_connection` joins the two shots as the
-original gradient flow through their common section point at time zero.
-Isabelle reflects the target shot back into the original coordinates and
-reverses its time. The joined orbit is defined for every real time and has
-the two identified saddles as its backward and forward limits.
-
-The replay also proves `nonnearest_wall_transverse`. The checked one-sided
-bound controls the parameter difference quotients near each saddle. Away
-from the saddles, Isabelle linearizes the scalar shooting equations and
-uses the positive forcing to prove that the signed gap has a strictly
-positive derivative with respect to `Lambda` at the connection. The
-derivative is positive throughout the interior of the original bracket.
+Use `--write-theories DIR` to retain the generated theory and exact data
+files. With `--prepare-only` the command writes them without starting
+Isabelle. The existing native bracket, conditional sign replay, and endpoint
+or uniform-only shot commands remain available for diagnosis.
 
 ## Traces
 

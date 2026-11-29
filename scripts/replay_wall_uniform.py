@@ -3,11 +3,9 @@
 import argparse
 import json
 from fractions import Fraction
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from time import perf_counter
 
-from scripts.isabelle_replay import IsabelleSession, _point, _poly, _rat, replay_environment
+from scripts.isabelle_replay import _point, _poly, _rat, replay_payload
 from scripts.certify_wall_bracket import ORIGINAL, REFINED, UNIT, _wall_inputs
 from scripts import replay_wall_shots as endpoints
 from scripts.replay_wall_shots import _exact, _rung, _boolean
@@ -16,13 +14,16 @@ THEORY = "Nonnearest_Wall_Uniform"
 MARKER = "SPONG_WALL_UNIFORM_CHECKED"
 
 
-def propose():
+def _uniform_packets(model, roots, refined):
     from spong import _native
 
+    return _native.wall_uniform_packets(model.alpha, model.beta, model.C,
+                                        roots, ORIGINAL, refined)
+
+
+def propose():
     model, roots, refined = _wall_inputs(REFINED)
-    packets = _native.wall_uniform_packets(model.alpha, model.beta, model.C,
-                                           roots, ORIGINAL, refined)
-    return model, packets
+    return model, _uniform_packets(model, roots, refined)
 
 
 def theory_text(model, packets, *, comparison=False,
@@ -395,52 +396,47 @@ def linked_theories(model, packets, narrow, *, original=ORIGINAL, theory=LINK_TH
                                                  theory=theory, theorem_prefix=theorem_prefix)}
 
 
+def prepare_replay():
+    """Return the complete linked proof of the nonnearest wall."""
+    model, roots, refined = _wall_inputs(REFINED)
+    packets = _uniform_packets(model, roots, refined)
+    narrow = endpoints.propose_packets(model, roots, ORIGINAL, refined)
+    return linked_theories(model, packets, narrow), LINK_THEORY, LINK_MARKER, {
+        "original_bracket": list(map(str, ORIGINAL)),
+        "refined_bracket": list(REFINED),
+        "cells_per_shot": [len(p["cells"]) for p in packets],
+        "endpoint_cells_per_shot": [len(p["cells"]) for p in narrow],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--link-endpoints", action="store_true",
-                        help="also replay the four endpoint shots and prove the transverse wall connection")
+                        help="replay the complete proof using scripts.replay_wall")
     args = parser.parse_args()
-    try:
-        executable, roots = replay_environment()
-    except RuntimeError as error:
-        parser.error(str(error))
+    if args.link_endpoints:
+        from scripts.replay_wall import main as replay
+
+        replay([])
+        return
+
     start = perf_counter()
     model, packets = propose()
-    theory, marker = THEORY, MARKER
-    if args.link_endpoints:
-        _, narrow = endpoints.propose(REFINED)
-        payload = linked_theories(model, packets, narrow)
-        theory, marker = LINK_THEORY, LINK_MARKER
-    else:
-        source, payload = theory_text(model, packets)
-        payload[f"{theory}.thy"] = source
+    source, payload = theory_text(model, packets)
+    payload[THEORY + ".thy"] = source
     proposed = perf_counter()
-    session = IsabelleSession(executable, roots)
     try:
-        ready = perf_counter()
-        with TemporaryDirectory(prefix="spong-wall-uniform-") as directory:
-            directory = Path(directory)
-            for name, data in payload.items():
-                path = directory / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(data)
-            session.check(str(directory), theory, marker, timeout=900)
-        checked = perf_counter()
-    finally:
-        session.close()
+        startup, checked = replay_payload(payload, THEORY, MARKER)
+    except RuntimeError as error:
+        parser.exit(1, f"{error}\n")
     print(json.dumps({
         "isabelle": "accepted",
-        "scope": ("complete saddle-to-saddle orbit and strictly positive gap derivative at the unique wall parameter"
-                  if args.link_endpoints else
-                  "both saddle launches and continuation to b = 0 for every original bracket parameter"),
+        "scope": "both saddle launches and continuation to b = 0 for every original bracket parameter",
         "original_bracket": list(map(str, ORIGINAL)),
         "cells_per_shot": [len(p["cells"]) for p in packets],
-        **({"refined_bracket": list(REFINED),
-            "endpoint_cells_per_shot": [len(p["cells"]) for p in narrow]}
-           if args.link_endpoints else {}),
         "proposal_seconds": proposed - start,
-        "isabelle_session_seconds": ready - proposed,
-        "isabelle_replay_seconds": checked - ready,
+        "isabelle_session_seconds": startup,
+        "isabelle_replay_seconds": checked,
     }, indent=2))
 
 

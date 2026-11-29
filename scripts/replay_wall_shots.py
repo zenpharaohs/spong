@@ -3,11 +3,9 @@
 import argparse
 import json
 from fractions import Fraction
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from time import perf_counter
 
-from scripts.isabelle_replay import IsabelleSession, _point, _poly, _rat, replay_environment
+from scripts.isabelle_replay import _point, _poly, _rat, replay_payload
 from scripts import certify_wall_bracket as wall
 
 
@@ -130,25 +128,16 @@ def main():
     parser.add_argument("--lower", default=wall.REFINED[0], help="exact lower Lambda")
     parser.add_argument("--upper", default=wall.REFINED[1], help="exact upper Lambda")
     args = parser.parse_args()
-    try:
-        executable, roots = replay_environment()
-    except RuntimeError as error:
-        parser.error(str(error))
     start = perf_counter()
     model, packets = propose((args.lower, args.upper))
     source, payload = theory_text(model, packets)
+    payload[THEORY + ".thy"] = source
     proposed = perf_counter()
-    session = IsabelleSession(executable, roots)
     try:
-        ready = perf_counter()
-        with TemporaryDirectory(prefix="spong-wall-shots-") as directory:
-            Path(directory, THEORY + ".thy").write_text(source)
-            for name, data in payload.items():
-                Path(directory, name).write_text(data)
-            session.check(directory, THEORY, MARKER, timeout=900)
-        checked = perf_counter()
-    finally:
-        session.close()
+        startup, checked = replay_payload(payload, THEORY, MARKER, timeout=900)
+    except RuntimeError as error:
+        parser.exit(1, f"{error}\n")
+
     print(json.dumps({
         "isabelle": "accepted", "refined_bracket": [args.lower, args.upper],
         "scope": "saddle launch, Taylor transport and crossing order at the two endpoint parameters",
@@ -158,8 +147,8 @@ def main():
                    "cells": len(p["cells"]), "section_box": list(map(str, p["section_box"]))}
                   for p in packets],
         "proposal_seconds": proposed - start,
-        "isabelle_session_seconds": ready - proposed,
-        "isabelle_replay_seconds": checked - ready,
+        "isabelle_session_seconds": startup,
+        "isabelle_replay_seconds": checked,
     }, indent=2))
 
 

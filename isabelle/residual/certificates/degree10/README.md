@@ -70,7 +70,7 @@ isabelle build -d "$SPONG_AFP_THYS" \
 ```
 
 With Spong's native extension built, run
-`python -m scripts.replay_degree10_wall --connection 3` to regenerate
+`python -m scripts.replay_wall --connection 3` to regenerate
 and replay the third certificate. Use `--connection 1` or
 `--connection 2` for the earlier certificates. The
 `--prepare-only --write-theories DIR` options write the generated theories

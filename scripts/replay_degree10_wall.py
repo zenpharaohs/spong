@@ -1,16 +1,11 @@
 """Replay the transverse wall of Claude's pocket3-d10 design."""
 
-import argparse
-import json
 from dataclasses import dataclass
 from fractions import Fraction
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from time import perf_counter
 from types import SimpleNamespace
 
 from spong import _native, _poly, model, sturm
-from scripts.isabelle_replay import IsabelleSession, _poly as hol_poly, _rat, replay_environment
+from scripts.isabelle_replay import _poly as hol_poly, _rat
 from scripts import replay_wall_shots, replay_wall_uniform
 
 # The activation is monic with roots sign[i]/4**i.
@@ -304,18 +299,10 @@ end
 """
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--connection", type=int, choices=sorted(CASES), default=1,
-                        help="select the pocket3-d10 connection to replay")
-    parser.add_argument("--write-theories", type=Path, help="write the proof packets to this directory")
-    parser.add_argument("--prepare-only", action="store_true", help="generate the packets without invoking Isabelle")
-    args = parser.parse_args()
-    if args.prepare_only and args.write_theories is None:
-        parser.error("--prepare-only requires --write-theories")
-    start = perf_counter()
-    case = CASES[args.connection]
-    suffix = {1: "", 2: "_Second", 3: "_Third"}[args.connection]
+def prepare_replay(connection):
+    """Return the linked chart and original-coordinate proof for a degree-10 wall."""
+    case = CASES[connection]
+    suffix = {1: "", 2: "_Second", 3: "_Third"}[connection]
     wall = f"Pocket3_D10{suffix}_Wall"
     theory = f"Pocket3_D10{suffix}_Original_Wall"
     marker = f"SPONG_POCKET3_D10{suffix.upper()}_WALL_CHECKED"
@@ -326,34 +313,18 @@ def main():
         theorem_prefix=wall.lower(), state_bound=case.state_bound,
     )
     payload[f"{theory}.thy"] = original_theory(factors, case, wall, theory, marker)
-    proposed = perf_counter()
-
-    def write_and_check(directory):
-        directory.mkdir(parents=True, exist_ok=True)
-        for name, source in payload.items():
-            (directory / name).write_text(source)
-        if not args.prepare_only:
-            executable, roots = replay_environment()
-            session = IsabelleSession(executable, roots)
-            try:
-                session.check(str(directory.resolve()), theory, marker, timeout=1800)
-            finally:
-                session.close()
-
-    if args.write_theories is None:
-        with TemporaryDirectory(prefix="spong-pocket3-d10-wall-") as directory:
-            write_and_check(Path(directory))
-    else:
-        write_and_check(args.write_theories)
-    print(json.dumps({
-        "isabelle": "not requested" if args.prepare_only else "accepted",
+    return payload, theory, marker, {
         "lambda_bracket": [str(p * case.k / case.h) for p in case.wide],
         "refined_lambda_bracket": [str(p * case.k / case.h) for p in case.narrow],
         "uniform_cells": [len(p["cells"]) for p in uniform],
         "endpoint_cells": [len(p["cells"]) for p in narrow],
-        "proposal_seconds": proposed-start,
-        "replay_seconds_with_session_start": perf_counter()-proposed,
-    }, indent=2))
+    }
+
+
+def main():
+    from scripts.replay_wall import main as replay
+
+    replay(default_connection=1)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 """Shared Isabelle session and HOL literal helpers for Spong replays."""
 
+from contextlib import nullcontext
 from fractions import Fraction
 import json
 import os
@@ -8,7 +9,7 @@ import re
 import shutil
 import socket
 import subprocess
-from tempfile import TemporaryFile
+from tempfile import TemporaryDirectory, TemporaryFile
 from time import perf_counter, sleep
 from uuid import uuid4
 
@@ -179,3 +180,29 @@ class IsabelleSession:
         except subprocess.TimeoutExpired:
             self.process.kill()
             self.process.wait()
+
+
+def replay_payload(payload, theory, marker, *, output=None, prepare_only=False, timeout=900):
+    """Write exact theory and data files, then check them in one Isabelle session."""
+    if prepare_only and output is None:
+        raise ValueError("preparing a replay requires an output directory")
+    env = None if prepare_only else replay_environment()
+    destination = (nullcontext(output) if output is not None
+                   else TemporaryDirectory(prefix="spong-replay-"))
+    with destination as directory:
+        directory = Path(directory).resolve()
+        for name, source in payload.items():
+            path = directory / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(source, encoding="utf-8")
+        if env is None:
+            return None, None
+        started = perf_counter()
+        session = IsabelleSession(*env)
+        try:
+            ready = perf_counter()
+            session.check(str(directory), theory, marker, timeout=timeout)
+            checked = perf_counter()
+        finally:
+            session.close()
+        return ready - started, checked - ready
