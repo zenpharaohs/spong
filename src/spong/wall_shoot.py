@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from fractions import Fraction
 
 import numpy as np
 
@@ -73,6 +74,18 @@ def rheostat_model(family: zoo.WallFamily, lam: float):
         raise ValueError(f"unsupported wall-family moments: "
                          f"{base.moment_dist}")
     return model_module.build(f, g, mu)
+
+
+def rational_rheostat_model(family: zoo.WallFamily, scale: Fraction):
+    """An exact member of the continuous family (f/t, t*g), at t=scale."""
+    scale = Fraction(scale)
+    if scale <= 0:
+        raise ValueError("rheostat scale must be positive")
+    base = zoo.get(family.base_case)
+    f = [Fraction(x) / scale for x in base.f]
+    g = [Fraction(x) * scale for x in base.g]
+    moments = zoo.moments_for(base, 2 * max(len(f), len(g)) - 1)
+    return model_module.build(f, g, moments)
 
 
 # --------------------------------------------------------------------------

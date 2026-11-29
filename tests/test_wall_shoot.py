@@ -87,3 +87,17 @@ def test_find_wall_refuses_without_a_sign_change():
     with pytest.raises(ValueError, match="does not change sign"):
         wall_shoot.find_wall(family, lo=family.above_parameter - 0.2,
                              hi=family.above_parameter, ds=2e-3)
+
+
+def test_rational_rheostat_stays_on_one_exact_family():
+    from fractions import Fraction
+
+    from spong import _poly as P
+
+    family = zoo.NONNEAREST_SADDLE_CONNECTION
+    scale = Fraction("1.475703073395315")
+    base = wall_shoot.rational_rheostat_model(family, Fraction(1))
+    member = wall_shoot.rational_rheostat_model(family, scale)
+    assert member.alpha == P.scale(base.alpha, scale**2)
+    assert member.beta == base.beta
+    assert member.C == base.C / scale**2

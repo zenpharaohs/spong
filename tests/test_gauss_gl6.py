@@ -278,6 +278,25 @@ def test_dense_output_interpolates_the_step_endpoints(method):
     assert np.allclose(st.dense(1.0), st.y1, atol=1e-13)
 
 
+def test_checked_proposal_allows_stage_state_roundoff():
+    rate = 4e4
+    h = 7e-5
+
+    def f(_x, y):
+        return 1 - rate * (y - 1)
+
+    def jac(_x, _y):
+        return [[-rate]]
+
+    step = gauss.step(f, 0.0, 1.0, h, method="gl4", jac=jac,
+                      stage_roundoff=lambda _x, y: np.abs(np.spacing(y)))
+    # The linear stage system is exact before storing stage states near 1.
+    _, tableau, weights = gauss._TABLEAU["gl4"]
+    expected_stages = np.linalg.solve(np.eye(2) + rate * h * np.array(tableau), [1, 1])
+    assert np.max(np.abs(step.K[:, 0] - expected_stages)) < 1e-11
+    assert abs(step.y1[0] - (1.0 + h * (weights @ expected_stages))) < 1e-15
+
+
 def test_gl6_dense_output_converges_at_the_collocation_order():
     """The interpolant is order s+1 = 4, NOT the endpoint order 2s = 6.
 

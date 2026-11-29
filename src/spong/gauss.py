@@ -169,7 +169,7 @@ def _guarded_linear_solve(matrix, rhs):
     return solution
 
 
-def _newton_stages(F, jac, x, y, h, c, A):
+def _newton_stages(F, jac, x, y, h, c, A, stage_roundoff=None):
     """Solve the Gauss stage equations Y_i = y + h Σ_j A_ij F(x + c_j h, Y_j).
 
     Returns the stage derivatives k_i = F(x + c_i h, Y_i).
@@ -187,14 +187,25 @@ def _newton_stages(F, jac, x, y, h, c, A):
         return Y, Fv, R
 
     def run(K, armijo):
-        for _ in range(_NEWTON_MAX):
+        for iteration in range(_NEWTON_MAX):
             Y, Fv, R = evaluate(K)
             scale = 1.0 + np.max(np.abs(K))
-            if np.max(np.abs(R)) < _NEWTON_TOL * scale:
+            tolerance = _NEWTON_TOL * scale
+            if np.max(np.abs(R)) < tolerance:
                 return K
             # block Newton on K: dR_i/dK_j = δ_ij I − h A_ij J_i.
             Js = [np.atleast_2d(jac(xs[i], Y[i])) if jac is not None
                   else _fd_jac(F, xs[i], Y[i], Fv[i]) for i in range(s)]
+            if stage_roundoff is not None and iteration > 0:
+                # Propagate the uncertainty of each represented stage state
+                # to the associated RHS, in residual units. The caller can
+                # include rounding from mapping out of a transformed chart.
+                floor = np.concatenate([
+                    np.abs(J) @ np.broadcast_to(stage_roundoff(xi, Yi), Yi.shape)
+                    for J, xi, Yi in zip(Js, xs, Y)
+                ])
+                if np.all(np.isfinite(floor)) and np.all(np.abs(R) <= tolerance + floor):
+                    return K
             M = np.zeros((s * n, s * n))
             for i in range(s):
                 for j in range(s):
@@ -268,14 +279,20 @@ class Step:
         return self.y0 + self.h * acc
 
 
-def step(F, x, y, h, method="gl6", jac=None) -> Step:
-    """One anadromic Gauss step.  method: 'imm' (2), 'gl4' (4), 'gl6' (6)."""
+def step(F, x, y, h, method="gl6", jac=None, *, stage_roundoff=None) -> Step:
+    """Take one implicit midpoint, GL4, GL6, or GL8 step.
+
+    For independently checked proposals, ``stage_roundoff(x, y)`` can estimate
+    the absolute uncertainty in the coordinates used to evaluate a stage.
+    After a Newton correction, that uncertainty is propagated via the stage
+    Jacobian to supplement the ordinary residual tolerance.
+    """
     y = np.atleast_1d(np.asarray(y, dtype=float))
     try:
         c, A, b = _TABLEAU[method]
     except KeyError:
         raise ValueError(f"unknown method {method!r}") from None
-    K = _newton_stages(F, jac, x, y, h, c, A)
+    K = _newton_stages(F, jac, x, y, h, c, A, stage_roundoff)
     y1 = y + h * sum(bi * K[i] for i, bi in enumerate(b))
     return Step(x, h, y, y1, K)
 
