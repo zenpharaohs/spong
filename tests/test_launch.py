@@ -83,6 +83,7 @@ class TestLaunchRetry(TestCase):
         exact = tuple(tuple(map(Fraction, point)) for point in rung)
         hybrid_result = object()
         fallback_result = object()
+        shared_tree = object()
         clock = 10.
 
         def hybrid_refuses(deadline):
@@ -94,9 +95,10 @@ class TestLaunchRetry(TestCase):
         with (patch.object(close_trace, "perf_counter", side_effect=lambda: clock),
               patch.object(close_trace, "trace_with_fallback",
                            return_value=fallback_result) as fallback):
-            def run(hybrid):
+            def run(hybrid, **options):
                 return close_trace.trace_hybrid_first(
-                    self.model, self.enumeration, self.saddle, 1, rung, hybrid)
+                    self.model, self.enumeration, self.saddle, 1, rung, hybrid,
+                    tree=shared_tree, **options)
 
             hybrid = Mock(return_value=hybrid_result)
             self.assertIs(run(hybrid), hybrid_result)
@@ -105,7 +107,8 @@ class TestLaunchRetry(TestCase):
 
             self.assertIs(run(hybrid_refuses), fallback_result)
             fallback.assert_called_once_with(self.model, self.enumeration, self.saddle, 1,
-                                             on_fallback=None, deadline=12., expected_rung=exact)
+                                             on_fallback=None, deadline=12.,
+                                             expected_rung=exact, tree=shared_tree)
 
             def late_capture(*args, **kwargs):
                 nonlocal clock
@@ -116,6 +119,12 @@ class TestLaunchRetry(TestCase):
             fallback.side_effect = late_capture
             with self.assertRaisesRegex(mixed_trace.TraceRefused, "shared continuation deadline"):
                 run(hybrid_refuses)
+
+            clock = 10.
+            fallback.side_effect = mixed_trace.TraceRefused("mixed entrance refused")
+            hybrid.reset_mock()
+            self.assertIs(run(hybrid, mixed_first=True, mixed_reserve=.5), hybrid_result)
+            hybrid.assert_called_once_with(12.)
 
     def test_entrance_limits_reset_per_subsegment_and_preserve_total(self):
         budget = close_trace._PhaseBudget(late=False)

@@ -93,14 +93,23 @@ class TraceResult:
     fallback: Fallback | None = None
 
 
+def capture_at_launch(model, enumeration, witness, destination, *, tree=None):
+    """Check whether the entire launch rung already lies in the capture component."""
+    fate = mixed._Checks(model, enumeration, tree=tree).capture(witness.rung)
+    if fate is None or enumeration.points[fate[1]] is not destination:
+        return None
+    return TraceResult(mixed.Connection(witness, (), *fate, 0))
+
+
 def trace_residual_first(model, enumeration, saddle, direction, original_rung, *,
-                         case=None, seconds=2., on_refusal=None, on_fallback=None):
-    """Prefer a residual packet, then try the checked mixed-chart continuation."""
+                         case=None, seconds=2., on_refusal=None, on_fallback=None,
+                         tree=None, mixed_reserve=0., mixed_first=False):
+    """Search for a checked residual patch or use the mixed-chart tracer."""
     def hybrid(deadline):
         try:
             return residual_trace.trace_connection(
                 model, enumeration, original_rung, direction, case=case,
-                seconds=deadline - perf_counter())
+                seconds=deadline - perf_counter(), tree=tree)
         except residual_trace.TraceRefused as exc:
             if on_refusal is not None:
                 on_refusal(exc)
@@ -108,32 +117,48 @@ def trace_residual_first(model, enumeration, saddle, direction, original_rung, *
 
     return trace_hybrid_first(
         model, enumeration, saddle, direction, original_rung, hybrid,
-        seconds=seconds, on_fallback=on_fallback)
+        seconds=seconds, on_fallback=on_fallback, tree=tree,
+        mixed_reserve=mixed_reserve, mixed_first=mixed_first)
 
 
 def trace_hybrid_first(model, enumeration, saddle, direction, original_rung, hybrid, *,
-                       seconds=2., on_fallback=None):
-    """Run both routes under one clock.
+                       seconds=2., on_fallback=None, tree=None,
+                       mixed_reserve=0., mixed_first=False):
+    """Run both routes under one clock, with an optional chart preference.
 
     hybrid(deadline) returns checked continuation evidence or None on refusal.
     A successful mixed fallback returns a TraceResult.
     """
     deadline = perf_counter() + seconds
-    result = hybrid(deadline)
-    if result is None and perf_counter() < deadline:
+
+    def mixed_route():
         if saddle is None:
             raise mixed.TraceRefused("the hybrid refused without an identified source saddle")
         rung = tuple(tuple(map(Q, point)) for point in original_rung)
-        result = trace_with_fallback(model, enumeration, saddle, direction,
-                                     on_fallback=on_fallback, deadline=deadline,
-                                     expected_rung=rung)
+        return trace_with_fallback(model, enumeration, saddle, direction,
+                                   on_fallback=on_fallback, deadline=deadline,
+                                   expected_rung=rung, tree=tree)
+
+    if mixed_first:
+        try:
+            result = mixed_route()
+        except (mixed.TraceRefused, launch.LaunchRefused):
+            if perf_counter() >= deadline:
+                raise
+            result = hybrid(deadline)
+            if result is None:
+                raise
+    else:
+        result = hybrid(deadline - mixed_reserve)
+        if result is None and perf_counter() < deadline:
+            result = mixed_route()
     if result is None or perf_counter() >= deadline:
         raise mixed.TraceRefused("the shared continuation deadline expired")
     return result
 
 
 def trace_with_fallback(model, enumeration, saddle, direction, *, on_fallback=None,
-                        deadline=None, expected_rung=None):
+                        deadline=None, expected_rung=None, tree=None):
     """Run the mixed tracer with an original-rung fallback before launch retry."""
     entrance = None
 
@@ -149,7 +174,7 @@ def trace_with_fallback(model, enumeration, saddle, direction, *, on_fallback=No
         report(attempt)
         try:
             connection = trace_entrance(model, enumeration, saddle, direction, witness,
-                                        deadline=deadline)
+                                        deadline=deadline, tree=tree)
         except (mixed.TraceRefused, launch.LaunchRefused):
             return None
         entrance = attempt
@@ -159,7 +184,7 @@ def trace_with_fallback(model, enumeration, saddle, direction, *, on_fallback=No
         connection = mixed.trace(
             model, enumeration, saddle, direction, proposals=256,
             close_pass_on_widening=True, entrance_fallback=entrance_fallback,
-            deadline=deadline, expected_rung=expected_rung)
+            deadline=deadline, expected_rung=expected_rung, tree=tree)
     except mixed.TraceRefused as exc:
         if exc.launch_witness is None:
             raise
@@ -167,11 +192,12 @@ def trace_with_fallback(model, enumeration, saddle, direction, *, on_fallback=No
         fallback = Fallback(reason, exc.launch_witness, exc.proposals, exc.pieces)
         report(fallback)
         if reason == "refusal" and fallback.launch.narrowed:
-            connection = _trace_bounded(model, enumeration, saddle, direction,
-                                        _PhaseBudget(late=True, deadline=deadline), fallback.launch)
+            connection = _trace_bounded(
+                model, enumeration, saddle, direction, _PhaseBudget(late=True, deadline=deadline),
+                fallback.launch, tree=tree)
         else:
             connection = trace(model, enumeration, saddle, direction, launch_witness=fallback.launch,
-                               deadline=deadline)
+                               deadline=deadline, tree=tree)
         return TraceResult(connection, fallback)
     return TraceResult(connection, entrance)
 
@@ -325,32 +351,33 @@ def _continue(rung, fences, field, checks, budget, *, oblique_turns):
 
 
 def trace(model, enumeration, saddle, direction, *, seconds=2., proposals=_CLOSE_CAP,
-          launch_witness=None, deadline=None):
+          launch_witness=None, deadline=None, tree=None):
     """Check the same selected launch rung using tight continuation proposals."""
-    return _trace(model, enumeration, saddle, direction, mixed._Budget(seconds, proposals, deadline=deadline),
-                  launch_witness)
+    budget = mixed._Budget(seconds, proposals, deadline=deadline)
+    return _trace(model, enumeration, saddle, direction, budget, launch_witness, tree=tree)
 
 
-def trace_entrance(model, enumeration, saddle, direction, launch_witness, *, deadline=None):
+def trace_entrance(model, enumeration, saddle, direction, launch_witness, *,
+                   deadline=None, tree=None):
     """Check the original launch rung with the entrance work allowances."""
     if launch_witness is None or launch_witness.narrowed:
         raise ValueError("entrance continuation requires the original launch witness")
-    return _trace_bounded(model, enumeration, saddle, direction,
-                          _PhaseBudget(late=False, deadline=deadline), launch_witness)
+    budget = _PhaseBudget(late=False, deadline=deadline)
+    return _trace_bounded(model, enumeration, saddle, direction, budget, launch_witness, tree=tree)
 
 
-def _trace_bounded(model, enumeration, saddle, direction, budget, launch_witness):
+def _trace_bounded(model, enumeration, saddle, direction, budget, launch_witness, *, tree=None):
     try:
-        return _trace(model, enumeration, saddle, direction, budget, launch_witness)
+        return _trace(model, enumeration, saddle, direction, budget, launch_witness, tree=tree)
     except _WorkLimitReached as exc:
         raise mixed.TraceRefused(str(exc), narrowed=launch_witness.narrowed, launch_witness=launch_witness,
                                  proposals=budget.proposals) from exc
 
 
-def _trace(model, enumeration, saddle, direction, budget, launch_witness):
+def _trace(model, enumeration, saddle, direction, budget, launch_witness, *, tree=None):
     if not enumeration.morse or not enumeration.psi_positive:
         raise mixed.TraceRefused("close-pass replay requires a Morse inventory")
-    checks = mixed._Checks(model, enumeration)
+    checks = mixed._Checks(model, enumeration, tree=tree)
     field = mixed._Field(model)
     if launch_witness is None:
         witness, _ = launch.first_fence_with_launch_retry(
@@ -420,16 +447,16 @@ def _recheck_launch(model, enumeration, saddle, direction, launch_witness, *,
     return witness
 
 
-def replay(model, enumeration, saddle, direction, connection):
+def replay(model, enumeration, saddle, direction, connection, *, tree=None):
     """Recheck the original launch and all subsegments using Spong's exact checks."""
     if not isinstance(connection, PartitionedConnection):
-        return mixed.replay(model, enumeration, saddle, direction, connection)
+        return mixed.replay(model, enumeration, saddle, direction, connection, tree=tree)
     count = len(connection.tails)
     if (connection.split_depth < 1 or count.bit_length() != connection.split_depth + 1
             or count != 1 << connection.split_depth):
         raise mixed.TraceRefused("the continuation does not cover the whole split rung")
     witness = _recheck_launch(model, enumeration, saddle, direction, connection.launch)
-    checks = mixed._Checks(model, enumeration)
+    checks = mixed._Checks(model, enumeration, tree=tree)
 
     def follow(fences, rung):
         for fence in fences:

@@ -41,30 +41,22 @@ def _integer_columns(
     return tuple(zip(*rows))
 
 
-class ObliqueTravelPlan:
-    """Check positive travel along a_weight * a + b_sign * b.
+class TravelBoxPlan:
+    """Check the three a-Bernstein coefficients of forward travel on a box.
 
-    The model's descent field is (2(B - a*A), a(2*B' - a*A')). The
-    travel component is quadratic in a. On each physical box, certify all
-    three a-Bernstein coefficients as strictly positive polynomials in b.
-    Clearing positive denominators changes neither their signs nor the
-    depth-4 sign test used to establish them.
-
-    Keep one plan per chart direction to reuse exact b-interval compositions.
+    Clearing the positive common scale preserves each sign test in b.
+    A plan reuses the exact compositions for repeated b intervals.
     """
 
-    def __init__(
-        self, A: poly.Poly, B: poly.Poly, a_weight: Rational, b_sign: int
-    ) -> None:
-        if b_sign not in (-1, 1):
-            raise ValueError("b_sign must be ±1")
+    def __init__(self, A: poly.Poly, B: poly.Poly, a_weight: Rational,
+                 b_weight: Rational, *, depth: int) -> None:
         if _native is None or not hasattr(_native, "polynomial_sign_unit"):
-            raise RuntimeError("oblique travel checks require the native exact sign checker")
+            raise RuntimeError("travel-box checks require the native exact sign checker")
 
         rows = (
             poly.scale(B, 2 * a_weight),
-            poly.sub(poly.scale(poly.deriv(B), 2 * b_sign), poly.scale(A, 2 * a_weight)),
-            poly.scale(poly.deriv(A), -b_sign),
+            poly.sub(poly.scale(poly.deriv(B), 2 * b_weight), poly.scale(A, 2 * a_weight)),
+            poly.scale(poly.deriv(A), -b_weight),
         )
         denominator = lcm(*(c.denominator for row in rows for c in row))
         size = max(1, max(map(len, rows)))
@@ -73,6 +65,7 @@ class ObliqueTravelPlan:
             + (0,) * (size - len(row))
             for row in rows
         )
+        self._depth = depth
         self._columns = lru_cache(maxsize=256)(partial(_integer_columns, integers))
 
     def positive_box(
@@ -96,6 +89,15 @@ class ObliqueTravelPlan:
                 twice_square * constant + linear * slope + quadratic * curvature
                 for constant, slope, curvature in columns
             )
-            if _native.polynomial_sign_unit(polynomial, 4) != 1:
+            if _native.polynomial_sign_unit(polynomial, self._depth) != 1:
                 return False
         return True
+
+
+class ObliqueTravelPlan(TravelBoxPlan):
+    """Retain the native tracer's depth-four oblique travel test."""
+
+    def __init__(self, A: poly.Poly, B: poly.Poly, a_weight: Rational, b_sign: int) -> None:
+        if b_sign not in (-1, 1):
+            raise ValueError("b_sign must be ±1")
+        super().__init__(A, B, a_weight, b_sign, depth=4)

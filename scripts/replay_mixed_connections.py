@@ -10,7 +10,7 @@ if str(REPO) not in sys.path:
     sys.path[:0] = [str(REPO), str(REPO / "src")]
 
 from demos.explorer import residual_verify as fmt
-from spong import _poly as P, close_trace, merge_tree, mixed_trace, residual_trace as res, sturm
+from spong import _poly as P, close_trace, merge_tree, mixed_trace, oblique, residual_trace as res, sturm
 
 MARKER = "SPONG_MIXED_CONNECTION_CHECKED"
 FENCES_PER_CHECK = 24
@@ -24,20 +24,12 @@ def travel_cover(model, fence):
     A, B = model.alpha, model.beta
     ax, bx = (chart.weight, chart.sign) if chart.weight else (
         (0, chart.sign) if chart.dim else (chart.sign, 0))
-    dA, dB = P.deriv(A), P.deriv(B)
-
-    def positive(a0, a1, b0, b1):
-        a, b, da, db = (res.affine(p, b0, b1-b0) for p in (A, B, dA, dB))
-        c0 = P.scale(b, 2*ax)
-        c1 = P.sub(P.scale(db, 2*bx), P.scale(a, 2*ax))
-        c2 = P.scale(da, -bx)
-        return all(res._sign(P.add(c0, P.add(P.scale(c1, x), P.scale(c2, xx))), 8) == 1
-                   for x, xx in ((a0,a0*a0), ((a0+a1)/2,a0*a1), (a1,a1*a1)))
+    plan = oblique.TravelBoxPlan(A, B, ax, bx, depth=8)
 
     def cover(x, h, lo, hi, depth):
         arcs = [chart.arc((x,h), wall) for wall in (lo,hi)]
         a, b = [sum((mixed_trace._controls(arc[i]) for arc in arcs), ()) for i in (0,1)]
-        if positive(min(a), max(a), min(b), max(b)):
+        if plan.positive_box(min(a), max(a), min(b), max(b)):
             return None
         if depth == 18:
             raise ArithmeticError("unable to cover the checked travel strip")
@@ -229,7 +221,8 @@ def theory_text(model, enumeration, saddle, connection, name, *, rung_only=False
         capture_defs = f"chain_out {exit_def}"
     else:
         fdata = ",\n    ".join(fence_text(model, f) for f in connection.fences)
-        fence_definitions = f'definition fences :: "mx_fence list" where "fences = [\n    {fdata}]"'
+        fence_list = f"[\n    {fdata}]" if fdata else "[]"
+        fence_definitions = f'definition fences :: "mx_fence list" where "fences = {fence_list}"'
         fence_checks = '''lemma chain_ok: "mx_chain_ok A B (v0,v1) fences"
   unfolding A_def B_def v0_def v1_def fences_def by mixed_eval'''
         capture_defs = "v0_def v1_def fences_def"

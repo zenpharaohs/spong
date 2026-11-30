@@ -11,6 +11,60 @@ from demos.explorer import serve
 from spong import stable_tails, zoo
 
 
+def test_direct_original_rung_captures_share_exact_merge_tree(monkeypatch):
+    from fractions import Fraction
+    from threading import Event
+
+    from demos.explorer.residual_verify import ResidualVerifier
+    from spong import launch, merge_tree, sturm
+
+    if not hasattr(launch._native, "FencePlan"):
+        pytest.skip("the exact native checker is unavailable")
+    f, g, _, spec, model_key = serve._resolve({"zoo": "linear-target-d17-thrash"})
+    model = serve._model_for(model_key, f, g, spec)
+    enumeration = sturm.enumerate_critical_points(model)
+    saddle = min(enumeration.saddles, key=lambda p: abs(p.b + .862993))
+    destinations = {1: min(enumeration.minima, key=lambda p: abs(p.b + .152718)),
+                    -1: min(enumeration.minima, key=lambda p: abs(p.b + 1.003602))}
+    build = merge_tree.build
+    builds = []
+    submitted = {}
+    ready = Event()
+
+    def record_build(m, e):
+        builds.append((m, e))
+        return build(m, e)
+
+    def check(key, encoded, queued, started, *, mixed):
+        submitted[key] = mixed
+        if len(submitted) == len(destinations):
+            ready.set()
+
+    verifier = ResidualVerifier(isabelle="isabelle-test")
+    monkeypatch.setattr(merge_tree, "build", record_build)
+    monkeypatch.setattr(verifier, "_check", check)
+    try:
+        jobs = {direction: verifier.start_capture(model, enumeration, saddle, direction, dest)
+                for direction, dest in destinations.items()}
+        assert ready.wait(15), [verifier.status(key) for key in jobs.values()]
+    finally:
+        verifier.close()
+
+    assert builds == [(model, enumeration)]
+    for direction, key in jobs.items():
+        status = verifier.status(key)
+        witness, _ = launch.first_fence_with_launch_retry(
+            model, enumeration, saddle, direction, lambda _: True)
+        assert tuple(tuple(map(Fraction, end)) for end in status["original_rung"]) == witness.rung
+        assert status["minimum_b"] == destinations[direction].b
+        assert status["capture_method"] == "direct_rung"
+        assert status["pieces"] == 0
+        source, _, fence_data = submitted[key]
+        assert fence_data is None
+        assert 'where "fences = []"' in source
+        assert "theorem rung_to_capture:" in source
+
+
 def test_ordinary_capture_submits_original_mixed_rung_and_reuses_job(monkeypatch):
     from fractions import Fraction
     from threading import Event

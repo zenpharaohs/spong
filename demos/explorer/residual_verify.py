@@ -1,6 +1,7 @@
 """Run exact connection checks in the inspector's background workers."""
 from __future__ import annotations
 
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 from hashlib import sha256
@@ -18,7 +19,11 @@ from scripts.isabelle_replay import (
     _point, _poly, _rat, isabelle_executable,
 )
 from scripts.residual_scales import isabelle_int, residual_scales
-from spong import close_trace, launch, mixed_trace, sturm
+from spong import close_trace, launch, merge_tree, mixed_trace, residual_trace, sturm
+
+_CAPTURE_SECONDS = 2.
+_MIXED_RESERVE = .5
+_CAPTURE_TREE_CACHE_SIZE = 8
 
 def _inventory(rows) -> str:
     cells = []
@@ -117,6 +122,9 @@ class ResidualVerifier:
         self.lock = Lock()
         self.jobs: dict[str, dict] = {}
         self.session = None
+        # Only the single tracer worker accesses this cache. Keep the exact
+        # inputs alive with each tree so object identities cannot be recycled.
+        self._capture_trees = OrderedDict()
 
     def status(self, key: str) -> dict | None:
         with self.lock:
@@ -149,6 +157,15 @@ class ResidualVerifier:
                                         saddle, direction, destination)
         return key
 
+    def _capture_tree(self, model, enumeration):
+        key = id(model), id(enumeration)
+        if key not in self._capture_trees:
+            self._capture_trees[key] = (model, enumeration, merge_tree.build(model, enumeration))
+            if len(self._capture_trees) > _CAPTURE_TREE_CACHE_SIZE:
+                self._capture_trees.popitem(last=False)
+        self._capture_trees.move_to_end(key)
+        return self._capture_trees[key][2]
+
     def _trace_capture(self, key, model, enumeration, saddle, direction, destination):
         started = perf_counter()
         try:
@@ -156,7 +173,7 @@ class ResidualVerifier:
             # the proof's initial set, independent of the sampled display stub.
             witness, _ = launch.first_fence_with_launch_retry(
                 model, enumeration, saddle, direction, lambda _: True,
-                available=lambda: perf_counter() - started < 2.)
+                available=lambda: perf_counter() - started < _CAPTURE_SECONDS)
         except launch.LaunchRefused as exc:
             self._update(key, status="unresolved", detail=str(exc),
                          trace_seconds=perf_counter()-started)
@@ -166,10 +183,20 @@ class ResidualVerifier:
             return
         rung = witness.rung
         self._update(key, original_rung=[[str(x) for x in point] for point in rung])
-        self._trace_from_rung(key, model, enumeration, saddle, direction, rung,
-                              started=started, destination=destination)
+        setup = perf_counter()
+        try:
+            tree = self._capture_tree(model, enumeration)
+        except (ArithmeticError, ValueError) as exc:
+            self._update(key, status="failed", detail=str(exc))
+            return
+        tree_seconds = perf_counter() - setup
+        self._update(key, merge_tree_seconds=tree_seconds)
+        self._trace_from_rung(
+            key, model, enumeration, saddle, direction, rung, started=started,
+            destination=destination, witness=witness, tree=tree, tree_seconds=tree_seconds)
 
-    def _submit_mixed_result(self, key, model, enumeration, saddle, direction, result, started):
+    def _submit_mixed_result(self, key, model, enumeration, saddle, direction, result, started,
+                             *, tree, tree_seconds):
         traced = perf_counter()
         connection = result.connection
         fallback = result.fallback
@@ -183,14 +210,16 @@ class ResidualVerifier:
                      fallback_reason=fallback.reason if fallback else None,
                      primary_proposals=fallback.primary_proposals if fallback else connection.proposals,
                      primary_fences=fallback.primary_fences if fallback else None,
-                     subsegments=len(tails), trace_seconds=traced-started)
+                     subsegments=len(tails), trace_seconds=traced-started-tree_seconds,
+                     capture_method="direct_rung" if not pieces and not tails else "fences")
         try:
-            minimum = close_trace.replay(model, enumeration, saddle, direction, connection)
+            minimum = close_trace.replay(model, enumeration, saddle, direction, connection, tree=tree)
         except Exception as exc:
             self._update(key, status="failed", detail=str(exc))
             return
+        replayed = perf_counter()
         self._update(key, status="verified", minimum_b=minimum.b,
-                     check_seconds=perf_counter()-traced, isabelle_status="queued",
+                     check_seconds=replayed-traced, isabelle_status="queued",
                      oblique_fences=oblique)
         try:
             from scripts import replay_mixed_connections
@@ -204,13 +233,14 @@ class ResidualVerifier:
         except Exception as exc:
             self._update(key, isabelle_status="failed", isabelle_detail=str(exc))
             return
-        if fence_data is not None:
-            self._update(key, isabelle_replay_format="packed")
-        self.pool.submit(self._check, key, "", perf_counter(), started,
+        queued = perf_counter()
+        self._update(key, isabelle_replay_format="packed" if fence_data is not None else "text",
+                     isabelle_packet_seconds=queued-replayed)
+        self.pool.submit(self._check, key, "", queued, started,
                          mixed=(source, replay_mixed_connections.MARKER, fence_data))
 
     def _trace_from_rung(self, key, model, enumeration, saddle, direction, rung, *,
-                         started, destination):
+                         started, destination, witness, tree, tree_seconds):
         def report_refusal(exc):
             self._update(key, hybrid_refusal=str(exc))
 
@@ -218,25 +248,35 @@ class ResidualVerifier:
             self._update(key, continuation="close-pass", fallback_reason=fallback.reason)
 
         try:
-            result = close_trace.trace_residual_first(
-                model, enumeration, saddle, direction, rung,
-                seconds=started + 2. - perf_counter(),
-                on_refusal=report_refusal, on_fallback=report_fallback)
+            result = close_trace.capture_at_launch(model, enumeration, witness, destination, tree=tree)
+            if result is None:
+                seconds = started + tree_seconds + _CAPTURE_SECONDS - perf_counter()
+                dispatch = residual_trace.multi_chart_reason(
+                    model, enumeration, rung, direction, destination=destination)
+                if dispatch is not None:
+                    self._update(key, chart_dispatch=dispatch)
+                result = close_trace.trace_residual_first(
+                    model, enumeration, saddle, direction, rung, seconds=seconds,
+                    on_refusal=report_refusal, on_fallback=report_fallback, tree=tree,
+                    mixed_reserve=_MIXED_RESERVE,
+                    mixed_first=dispatch is not None)
             require_capture(result, model, enumeration, direction, rung, destination)
         except (mixed_trace.TraceRefused, launch.LaunchRefused) as exc:
             self._update(key, status="unresolved", detail=str(exc),
-                         trace_seconds=perf_counter()-started)
+                         trace_seconds=perf_counter()-started-tree_seconds)
             return
         except Exception as exc:
             self._update(key, status="failed", detail=str(exc),
-                         trace_seconds=perf_counter()-started)
+                         trace_seconds=perf_counter()-started-tree_seconds)
             return
         if isinstance(result, close_trace.TraceResult):
             self._update(key, kind="mixed_connection")
-            self._submit_mixed_result(key, model, enumeration, saddle, direction, result, started)
+            self._submit_mixed_result(key, model, enumeration, saddle, direction, result, started,
+                                      tree=tree, tree_seconds=tree_seconds)
             return
         packet, metrics = result
         captured = perf_counter()
+        metrics["trace_seconds"] = captured-started-tree_seconds
         self._update(key, status="queued", target_b=list(map(float, map(Fraction, packet["target"]))),
                      **metrics)
         self.pool.submit(self._check, key, json.dumps(packet, separators=(",", ":")),

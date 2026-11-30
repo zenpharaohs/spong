@@ -566,11 +566,11 @@ def _patch_candidate(m, field, incoming, regions, deadline, *, handoff_cell=None
         raise TraceRefused(last_refusal)
 
 
-def multi_chart_reason(m, enumeration, launch_rung, sign, *, attachment=None):
+def multi_chart_reason(m, enumeration, launch_rung, sign, *, attachment=None, destination=None):
     """Suggest starting with chart changes enabled using the original rung.
 
-    The midpoint field and the chord to a settled minimum are numerical
-    hints. An intervening saddle is a warning from the attachment word.
+    The midpoint field and the chord to a candidate minimum are numerical
+    hints. A settled attachment can also warn about an intervening saddle.
     The selected tracer still checks the whole rung and every continuation.
     A return value of None suggests trying the single b-chart first.
     """
@@ -586,11 +586,13 @@ def multi_chart_reason(m, enumeration, launch_rung, sign, *, attachment=None):
         return "launch slope exceeds the b-chart scout limit"
 
     minimum = attachment.settled_minimum if attachment is not None else None
-    if minimum is not None:
-        point = enumeration.points[minimum]
+    point = enumeration.points[minimum] if minimum is not None else destination
+    if point is not None:
         reach = sign * (point.b - b)
         if reach <= 0 or abs(point.a - a) > _SCOUT_MAX_SLOPE * reach:
-            return "the settled minimum lies outside the forward b-chart slope cone"
+            target = "settled minimum" if minimum is not None else "destination"
+            return f"the {target} lies outside the forward b-chart slope cone"
+    if minimum is not None:
         lo, hi = sorted((attachment.saddle, minimum))
         if any(p.kind == "saddle" for p in enumeration.points[lo + 1:hi]):
             return "the settled minimum lies beyond an intervening saddle"

@@ -44,11 +44,12 @@ class Connection:
 
 
 class _Checks:
-    def __init__(self, model, enumeration):
+    def __init__(self, model, enumeration, *, tree=None):
         self.model = model
         self.native = launch._native
         self.plan = launch._field(model).plan
-        tree = merge_tree.build(model, enumeration)
+        if tree is None:
+            tree = merge_tree.build(model, enumeration)
         self.regions = [
             (component, merge_tree.level_polynomial(model, component.level))
             for components in reversed(tree.components) for component in components
@@ -358,12 +359,13 @@ def _oblique_bridge(rung, saddle, field, checks, budget):
 
 
 def trace(model, enumeration, saddle, direction, *, seconds=2., proposals=3500,
-          close_pass_on_widening=False, entrance_fallback=None, deadline=None, expected_rung=None):
+          close_pass_on_widening=False, entrance_fallback=None, deadline=None,
+          expected_rung=None, tree=None):
     """Try the original first fence, then checked narrower launches on refusal."""
     if not enumeration.morse or not enumeration.psi_positive:
         raise TraceRefused("the mixed-chart check requires a Morse inventory")
     budget = _Budget(seconds, proposals, deadline=deadline)
-    checks = _Checks(model, enumeration)
+    checks = _Checks(model, enumeration, tree=tree)
     field = _Field(model)
 
     def try_entrance_fallback(witness):
@@ -409,9 +411,9 @@ def trace(model, enumeration, saddle, direction, *, seconds=2., proposals=3500,
     return Connection(witness, fences, *fate, budget.proposals)
 
 
-def replay(model, enumeration, saddle, direction, connection):
+def replay(model, enumeration, saddle, direction, connection, *, tree=None):
     """Recheck the launch, fence walls and links, and capture for the same ODE."""
-    checks = _Checks(model, enumeration)
+    checks = _Checks(model, enumeration, tree=tree)
     witness = connection.launch
     native = checks.plan.launch_block(
         [float(v) for point in witness.corners for v in point],
