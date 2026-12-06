@@ -190,6 +190,198 @@ proof -
     by (simp add: mx_chain_batch_ok_def)
 qed
 
+section \<open>Exact integer-scaled travel boxes\<close>
+
+text \<open>On each box, reuse the four field polynomials composed with the
+  physical b interval. Evaluate the three travel signs at positive integer
+  scales. The executable equation preserves the original polynomials and
+  depth-eight positivity tests.\<close>
+
+definition mt_add :: "scaled_poly \<Rightarrow> scaled_poly \<Rightarrow> scaled_poly" where
+  "mt_add p q =
+    (if fst p = fst q then (fst p, int_add (snd p) (snd q)) else scaled_add p q)"
+
+lemma mt_add_pos:
+  "ms_pos p \<Longrightarrow> ms_pos q \<Longrightarrow> ms_pos (mt_add p q)"
+  by (simp add: mt_add_def mult_pos_pos)
+
+lemma mt_add_decode:
+  assumes "ms_pos p" "ms_pos q"
+  shows "scaled_decode (mt_add p q) = padd (scaled_decode p) (scaled_decode q)"
+proof (cases "fst p = fst q")
+  case True
+  then show ?thesis by (simp add: mt_add_def scaled_decode_def smul_padd)
+next
+  case False
+  then show ?thesis using assms by (simp add: mt_add_def)
+qed
+
+definition mt_half :: "scaled_poly \<Rightarrow> scaled_poly" where
+  "mt_half p = (2 * fst p, snd p)"
+
+lemma mt_half_pos: "ms_pos p \<Longrightarrow> ms_pos (mt_half p)"
+  by (simp add: mt_half_def)
+
+lemma mt_half_decode: "scaled_decode (mt_half p) = smul (1/2) (scaled_decode p)"
+  by (simp add: mt_half_def scaled_decode_def smul_smul_eq inverse_mult_distrib)
+
+definition mt_rate where
+  "mt_rate A B DA DB i j u =
+    ms_form i j
+      (ms_sub (scaled_times 2 B) (scaled_times 2 (scaled_mul u A)),
+       ms_sub (scaled_times 2 (scaled_mul u DB)) (scaled_mul (scaled_mul u u) DA))"
+
+lemma mt_rate_field:
+  "mt_rate (scaled_comp A v) (scaled_comp B v)
+    (scaled_comp (scaled_derivative A) v) (scaled_comp (scaled_derivative B) v) i j u =
+      ms_form i j (ms_field A B u v)"
+  by (simp add: mt_rate_def ms_field_def)
+
+definition mt_box_polys where
+  "mt_box_polys A B i j v d l u m =
+    (let rate = mt_rate (scaled_comp A v) (scaled_comp B v)
+                 (scaled_comp (scaled_derivative A) v) (scaled_comp (scaled_derivative B) v) i j;
+         P = rate (d,[l]); Q = rate (d,[u]); M = rate (d,[m])
+     in (P,Q,mt_half (mt_add (scaled_times 4 M) (scaled_times (-1) (mt_add P Q)))))"
+
+lemma mt_middle:
+  assumes "ms_pos P" "ms_pos Q" "ms_pos M"
+  shows "ms_pos (mt_half (mt_add (scaled_times 4 M) (scaled_times (-1) (mt_add P Q))))"
+    and "scaled_decode (mt_half (mt_add (scaled_times 4 M) (scaled_times (-1) (mt_add P Q)))) =
+      psub (smul 2 (scaled_decode M)) (smul (1/2) (padd (scaled_decode P) (scaled_decode Q)))"
+  using assms by (simp_all add: mt_add_pos mt_half_pos mt_add_decode mt_half_decode
+    psub_def smul_padd smul_smul_eq)
+
+lemma mt_box_fast_eq:
+  assumes a: "scaled_encode A = Some AA" and b: "scaled_encode B = Some BB"
+    and i: "scaled_encode [mx_ax C] = Some I" and j: "scaled_encode [mx_bx C] = Some J"
+    and v: "scaled_encode [s,t-s] = Some V"
+    and limits: "scaled_encode [l,u,(l+u)/2] = Some (d,[L,U,M])"
+  shows "(case mt_box_polys AA BB I J V d L U M of (P,Q,K) \<Rightarrow>
+      t \<ge> s \<and> integer_pos01 8 P \<and> integer_pos01 8 Q \<and> integer_pos01 8 K)
+    = mx_box_ok A B C l u s t"
+proof -
+  note D = scaled_encode_sound[OF a] scaled_encode_sound[OF b] scaled_encode_sound[OF i]
+    scaled_encode_sound[OF j] scaled_encode_sound[OF v] scaled_encode_sound[OF limits]
+  have d: "d > 0" using D(6) by simp
+  have lim_dec: "scaled_decode (d,[L]) = [l]" "scaled_decode (d,[U]) = [u]"
+    "scaled_decode (d,[M]) = [(l+u)/2]"
+    using D(6) by (simp_all add: scaled_decode_def smul_def)
+  have rate: "ms_pos (ms_form I J (ms_field AA BB (d,[x]) V))"
+    "scaled_decode (ms_form I J (ms_field AA BB (d,[x]) V)) = mx_rate A B C [y] [s,t-s]"
+    if y: "scaled_decode (d,[x]) = [y]" for x y
+  proof -
+    from D d have f: "ms_pos (fst (ms_field AA BB (d,[x]) V))"
+      "ms_pos (snd (ms_field AA BB (d,[x]) V))"
+      by (intro ms_field; force)+
+    with D have F: "ms_pos (ms_form I J (ms_field AA BB (d,[x]) V))"
+      "scaled_decode (ms_form I J (ms_field AA BB (d,[x]) V)) =
+        padd (smul (mx_ax C) (scaled_decode (fst (ms_field AA BB (d,[x]) V))))
+          (smul (mx_bx C) (scaled_decode (snd (ms_field AA BB (d,[x]) V))))"
+      by (intro ms_form; force)+
+    have E: "scaled_decode (fst (ms_field AA BB (d,[x]) V)) = fa_p A B [y] [s,t-s]"
+      "scaled_decode (snd (ms_field AA BB (d,[x]) V)) = fb_p A B [y] [s,t-s]"
+      using D d y by (subst ms_field; force)+
+    from F E show
+      "ms_pos (ms_form I J (ms_field AA BB (d,[x]) V))"
+      "scaled_decode (ms_form I J (ms_field AA BB (d,[x]) V)) = mx_rate A B C [y] [s,t-s]"
+      by (simp_all add: mx_rate_def mx_form_def)
+  qed
+  note P = rate[OF lim_dec(1)] and Q = rate[OF lim_dec(2)] and M = rate[OF lim_dec(3)]
+  note K = mt_middle[OF P(1) Q(1) M(1)]
+  show ?thesis by (simp add: mt_box_polys_def Let_def mt_rate_field mx_box_ok_def
+      integer_pos01_eq[OF P(1)] integer_pos01_eq[OF Q(1)] integer_pos01_eq[OF K(1)]
+      P(2) Q(2) M(2) K(2))
+qed
+
+definition mt_box_reference where
+  "mt_box_reference A B C l u b q =
+    (let P = mx_rate A B C [l] [b,q - b];
+         Q = mx_rate A B C [u] [b,q - b];
+         M = mx_rate A B C [(l + u) / 2] [b,q - b]
+     in b \<le> q \<and> pos01 8 P \<and> pos01 8 Q \<and>
+        pos01 8 (psub (smul 2 M) (smul (1 / 2) (padd P Q))))"
+
+declare [[code drop: mx_box_ok]]
+
+lemma mt_box_code [code]:
+  "mx_box_ok A B C l u b q =
+    (case map scaled_encode [A,B,[mx_ax C],[mx_bx C],[b,q-b],[l,u,(l+u)/2]] of
+      [Some AA,Some BB,Some I,Some J,Some V,Some (d,[L,U,M])] \<Rightarrow>
+        (case mt_box_polys AA BB I J V d L U M of (P,Q,K) \<Rightarrow>
+          b \<le> q \<and> integer_pos01 8 P \<and> integer_pos01 8 Q \<and> integer_pos01 8 K)
+    | _ \<Rightarrow> mt_box_reference A B C l u b q)"
+proof -
+  have ref: "mt_box_reference A B C l u b q = mx_box_ok A B C l u b q"
+    by (simp add: mt_box_reference_def mx_box_ok_def)
+  show ?thesis
+  proof (cases "scaled_encode A")
+    case None
+    then show ?thesis
+      by (simp only: list.map option.case list.case ref)
+  next
+    case (Some AA)
+    note e0 = Some
+    show ?thesis
+    proof (cases "scaled_encode B")
+      case None
+      then show ?thesis using e0
+        by (simp only: list.map option.case list.case ref)
+    next
+      case (Some BB)
+      note e1 = Some
+      show ?thesis
+      proof (cases "scaled_encode [mx_ax C]")
+        case None
+        then show ?thesis using e0 e1
+          by (simp only: list.map option.case list.case ref)
+      next
+        case (Some I)
+        note e2 = Some
+        show ?thesis
+        proof (cases "scaled_encode [mx_bx C]")
+          case None
+          then show ?thesis using e0 e1 e2
+            by (simp only: list.map option.case list.case ref)
+        next
+          case (Some J)
+          note e3 = Some
+          show ?thesis
+          proof (cases "scaled_encode [b,q-b]")
+            case None
+            then show ?thesis using e0 e1 e2 e3
+              by (simp only: list.map option.case list.case ref)
+          next
+            case (Some V)
+            note e4 = Some
+            show ?thesis
+            proof (cases "scaled_encode [l,u,(l+u)/2]")
+              case None
+              then show ?thesis using e0 e1 e2 e3 e4
+                by (simp only: list.map option.case list.case ref)
+            next
+              case (Some limits)
+              note e5 = Some
+              obtain d cs where limits: "limits = (d,cs)" by (cases limits) simp
+              have dec: "scaled_decode (d,cs) = [l,u,(l+u)/2]"
+                using scaled_encode_sound[OF e5] limits by simp
+              have len: "length cs = 3"
+                using arg_cong[OF dec, of length] by (simp add: scaled_decode_def smul_def)
+              from len obtain L U M where cs: "cs = [L,U,M]"
+                by (metis length_0_conv length_Suc_conv numeral_3_eq_3)
+              from e5 have E: "scaled_encode [l,u,(l+u)/2] = Some (d,[L,U,M])"
+                by (simp only: limits cs)
+              show ?thesis
+                using mt_box_fast_eq[OF e0 e1 e2 e3 e4 E, symmetric]
+                by (simp only: e0 e1 e2 e3 e4 E list.map option.case list.case prod.case)
+            qed
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
+
 section \<open>Packed fence batches\<close>
 
 text \<open>The packed values are ordinary HOL data. Each batch checks both wall identities,
@@ -197,6 +389,7 @@ text \<open>The packed values are ordinary HOL data. Each batch checks both wall
 
 datatype pk_word = PK_End
   | PK_D0 pk_word | PK_D1 pk_word | PK_D2 pk_word | PK_D3 pk_word | PK_D4 pk_word | PK_D5 pk_word | PK_D6 pk_word | PK_D7 pk_word | PK_D8 pk_word | PK_D9 pk_word | PK_D10 pk_word | PK_D11 pk_word | PK_D12 pk_word | PK_D13 pk_word | PK_D14 pk_word | PK_D15 pk_word
+  | PK_Append pk_word pk_word
 
 fun pk_acc :: "int \<Rightarrow> pk_word \<Rightarrow> int" where
   "pk_acc a PK_End = a"
@@ -216,6 +409,7 @@ fun pk_acc :: "int \<Rightarrow> pk_word \<Rightarrow> int" where
 | "pk_acc a (PK_D13 ds) = pk_acc (16 * a + 13) ds"
 | "pk_acc a (PK_D14 ds) = pk_acc (16 * a + 14) ds"
 | "pk_acc a (PK_D15 ds) = pk_acc (16 * a + 15) ds"
+| "pk_acc a (PK_Append xs ys) = pk_acc (pk_acc a xs) ys"
 
 definition pk_signed where
   "pk_signed w = (let u = pk_acc 0 w in if even u then u div 2 else -(u div 2) - 1)"

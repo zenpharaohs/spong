@@ -14,12 +14,20 @@ fun load batches lthy =
     val alphabet = "0123456789ABCDEF";
     val index = Inttab.make (map_index (fn (i,c) => (Char.ord c,i)) (String.explode alphabet));
     fun word s =
-      if s = "" then error "Missing packed integer"
-      else fold_rev (fn c => fn rest =>
-        (case Inttab.lookup index (Char.ord c) of
-          SOME i => Vector.sub (digits,i) $ rest
-        | NONE => error "Bad packed digit"))
-        (String.explode s) \<^Const>\<open>PK_End\<close>;
+      let
+        fun digit i rest =
+          (case Inttab.lookup index (Char.ord (String.sub (s,i))) of
+            SOME k => Vector.sub (digits,k) $ rest
+          | NONE => error "Bad packed digit");
+        fun small lo i rest =
+          if i < lo then rest else small lo (i - 1) (digit i rest);
+        (* Keep the HOL term shallow even for multi-thousand-digit coefficients. *)
+        fun block lo hi =
+          if hi - lo <= 32 then small lo (hi - 1) \<^Const>\<open>PK_End\<close>
+          else
+            let val mid = lo + (hi - lo) div 2
+            in \<^Const>\<open>PK_Append\<close> $ block lo mid $ block mid hi end;
+      in if s = "" then error "Missing packed integer" else block 0 (size s) end;
     val take_batch = Stable_Fence_Data.read_integer;
     fun row line =
       (case String.tokens Char.isSpace line of
