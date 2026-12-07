@@ -77,13 +77,16 @@ fun load batches lthy =
                   val lo = polynomial (); val hi = polynomial (); val T = cover ();
                   val v = rational (); val w = rational ()
               in \<^Const>\<open>PG_Fence\<close> $ C $ x $ h $ lo $ hi $ T $ v $ w end;
-            fun scaled_polynomial () =
-              let val d = word (next ()); val n = take_int ()
-              in HOLogic.mk_prod (d, HOLogic.mk_list \<^typ>\<open>pk_word\<close>
+            fun scaled_polynomial d =
+              let val scale = word d; val n = take_int ()
+              in HOLogic.mk_prod (scale, HOLogic.mk_list \<^typ>\<open>pk_word\<close>
                 (many n (fn () => word (next ())))) end;
             fun cell () =
-              let val a = scaled_polynomial (); val b = scaled_polynomial ()
-              in \<^Const>\<open>PK_Cell\<close> $ a $ b end;
+              (case next () of
+                "S" => let val a = word (next ()); val b = word (next ())
+                       in \<^Const>\<open>PK_Scale_Cell\<close> $ a $ b end
+              | d => let val a = scaled_polynomial d; val b = scaled_polynomial (next ())
+                     in \<^Const>\<open>PK_Cell\<close> $ a $ b end);
             fun row_entry () = let val g = fence (); val w = cell () in (g,w) end;
             fun payload () =
               let

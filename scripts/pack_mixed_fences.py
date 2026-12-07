@@ -1,9 +1,8 @@
-"""Encode fence geometry and exact wall polynomials for Isabelle's packed replay."""
+"""Encode fence geometry and proposed wall scales for Isabelle's packed replay."""
 
 from fractions import Fraction
 from itertools import zip_longest
-
-from spong import _poly, trace_fence
+from math import lcm
 
 
 def _add(p, q):
@@ -18,26 +17,11 @@ def _sub(p, q):
     return _add(p, _scale(q, -1))
 
 
-def _mul(p, q):
-    if not p or not q:
-        return ()
-    product = _poly.mul(p, q)
-    # The HOL checker compares coefficient lists, including trailing zeros.
-    return product + (0,) * (len(p) + len(q) - 1 - len(product))
+def _denominator(poly):
+    return lcm(*(c.denominator for c in poly))
 
 
-def _compose(p, q):
-    result = ()
-    for coefficient in reversed(p):
-        result = _add((coefficient,), _mul(q, result))
-    return result
-
-
-def _derivative(p):
-    return tuple(i * c for i, c in enumerate(p) if i) + (0,) * bool(p)
-
-
-def _wall_polynomial(A, B, dA, dB, fence, wall, side):
+def _wall_scale(A, B, fence, wall):
     chart = fence.chart
     x = (fence.x, fence.h)
     if chart.weight:
@@ -51,11 +35,16 @@ def _wall_polynomial(A, B, dA, dB, fence, wall, side):
     else:
         a, b = _scale(x, chart.sign), wall
         ax, bx, ay, by = chart.sign, 0, 0, 1
-    fa = _sub(_scale(_compose(B, b), 2), _scale(_mul(a, _compose(A, b)), 2))
-    fb = _sub(_scale(_mul(a, _compose(dB, b)), 2), _mul(_mul(a, a), _compose(dA, b)))
-    fx = _add(_scale(fa, ax), _scale(fb, bx))
-    fy = _add(_scale(fa, ay), _scale(fb, by))
-    return _scale(_sub(_scale(fy, fence.h), _mul(_derivative(wall), fx)), side)
+    # Bound the denominators of the composed field without expanding it.
+    # Differentiation preserves the input denominator and cannot raise degree.
+    da, db = _denominator(a), _denominator(b)
+    field_a = A[0] * db ** A[1]
+    field_b = B[0] * db ** B[1]
+    fa = lcm(field_b, da * field_a)
+    fb = lcm(da * field_b, da ** 2 * field_a)
+    fx = lcm(ax.denominator * fa, bx.denominator * fb)
+    fy = lcm(ay.denominator * fa, by.denominator * fb)
+    return lcm(fence.h.denominator * fy, _denominator(wall) * fx)
 
 
 def _word(value):
@@ -101,20 +90,16 @@ def _cover_words(cover):
 
 
 def batch(index, model, fences, covers):
-    """Write one numbered batch with a geometry record and two wall witnesses per fence."""
-    A, B = model.alpha, model.beta
-    dA, dB = _derivative(A), _derivative(B)
+    """Write one batch with geometry and two proposed scales for each fence."""
+    A, B = ((_denominator(poly), len(poly)) for poly in (model.alpha, model.beta))
 
     def words():
         yield str(index)
         yield str(len(fences))
         for fence, cover in zip(fences, covers, strict=True):
             yield from _geometry(fence, cover)
-            for wall, side in ((fence.lo, 1), (fence.hi, -1)):
-                p = _wall_polynomial(A, B, dA, dB, fence, wall, side)
-                coefficients, scale = trace_fence.integer_scale(p)
-                yield _word(scale)
-                yield str(len(coefficients))
-                yield from map(_word, coefficients)
+            yield "S"
+            yield _word(_wall_scale(A, B, fence, fence.lo))
+            yield _word(_wall_scale(A, B, fence, fence.hi))
 
     return " ".join(words())

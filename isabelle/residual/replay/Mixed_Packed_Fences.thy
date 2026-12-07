@@ -48,6 +48,22 @@ proof -
   with integer_pos01_eq[OF q, of 8] pos show ?thesis by simp
 qed
 
+datatype ms_wall = MS_Explicit scaled_poly | MS_Scale int
+
+text \<open>Reconstruct a compact witness at its proposed scale. Exact coefficient
+  equality checks the integer divisions before the original positivity test.\<close>
+
+fun ms_wall_positive where
+  "ms_wall_positive P (MS_Explicit W) = ms_exact_positive P W"
+| "ms_wall_positive P (MS_Scale d) =
+    (0 < d \<and> d dvd fst P \<and>
+      (let factor = fst P div d in
+        ms_exact_positive P (d, map (\<lambda>c. c div factor) (snd P))))"
+
+lemma ms_wall_positive_sound:
+  "ms_wall_positive P W \<Longrightarrow> pos01 8 (scaled_decode P)"
+  by (cases W) (auto simp: Let_def intro: ms_exact_positive_sound)
+
 lemma ms_single_mul: "pmul [x] ys = smul x ys"
   by (cases ys) (simp_all add: smul_Cons)
 
@@ -81,7 +97,7 @@ definition ms_side_ok where
      (case scaled_encode [mx_ay C] of None \<Rightarrow> False | Some yi \<Rightarrow>
      (case scaled_encode [h] of None \<Rightarrow> False | Some H \<Rightarrow>
      (case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow>
-     ms_exact_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W)))))))))"
+     ms_wall_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W)))))))))"
 
 lemma ms_side_sound:
   assumes A: "ms_pos A" "ms_pos B" and ok: "ms_side_ok A B C x h p k W"
@@ -96,24 +112,24 @@ proof -
      (case scaled_encode [mx_ay C] of None \<Rightarrow> False | Some yi \<Rightarrow>
      (case scaled_encode [h] of None \<Rightarrow> False | Some H \<Rightarrow>
      (case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow>
-     ms_exact_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W))))))))"
+     ms_wall_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W))))))))"
     by (simp add: ms_side_ok_def a)
   from c0 obtain U where e1: "scaled_encode u = Some U"
-    and c1: "(case scaled_encode v of None \<Rightarrow> False | Some V \<Rightarrow> (case scaled_encode [mx_ax C] of None \<Rightarrow> False | Some xo \<Rightarrow> (case scaled_encode [mx_bx C] of None \<Rightarrow> False | Some yo \<Rightarrow> (case scaled_encode [mx_by C] of None \<Rightarrow> False | Some xi \<Rightarrow> (case scaled_encode [mx_ay C] of None \<Rightarrow> False | Some yi \<Rightarrow> (case scaled_encode [h] of None \<Rightarrow> False | Some H \<Rightarrow> (case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow> ms_exact_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W)))))))" by (cases "scaled_encode u") simp_all
+    and c1: "(case scaled_encode v of None \<Rightarrow> False | Some V \<Rightarrow> (case scaled_encode [mx_ax C] of None \<Rightarrow> False | Some xo \<Rightarrow> (case scaled_encode [mx_bx C] of None \<Rightarrow> False | Some yo \<Rightarrow> (case scaled_encode [mx_by C] of None \<Rightarrow> False | Some xi \<Rightarrow> (case scaled_encode [mx_ay C] of None \<Rightarrow> False | Some yi \<Rightarrow> (case scaled_encode [h] of None \<Rightarrow> False | Some H \<Rightarrow> (case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow> ms_wall_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W)))))))" by (cases "scaled_encode u") simp_all
   from c1 obtain V where e2: "scaled_encode v = Some V"
-    and c2: "(case scaled_encode [mx_ax C] of None \<Rightarrow> False | Some xo \<Rightarrow> (case scaled_encode [mx_bx C] of None \<Rightarrow> False | Some yo \<Rightarrow> (case scaled_encode [mx_by C] of None \<Rightarrow> False | Some xi \<Rightarrow> (case scaled_encode [mx_ay C] of None \<Rightarrow> False | Some yi \<Rightarrow> (case scaled_encode [h] of None \<Rightarrow> False | Some H \<Rightarrow> (case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow> ms_exact_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W))))))" by (cases "scaled_encode v") simp_all
+    and c2: "(case scaled_encode [mx_ax C] of None \<Rightarrow> False | Some xo \<Rightarrow> (case scaled_encode [mx_bx C] of None \<Rightarrow> False | Some yo \<Rightarrow> (case scaled_encode [mx_by C] of None \<Rightarrow> False | Some xi \<Rightarrow> (case scaled_encode [mx_ay C] of None \<Rightarrow> False | Some yi \<Rightarrow> (case scaled_encode [h] of None \<Rightarrow> False | Some H \<Rightarrow> (case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow> ms_wall_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W))))))" by (cases "scaled_encode v") simp_all
   from c2 obtain xo where e3: "scaled_encode [mx_ax C] = Some xo"
-    and c3: "(case scaled_encode [mx_bx C] of None \<Rightarrow> False | Some yo \<Rightarrow> (case scaled_encode [mx_by C] of None \<Rightarrow> False | Some xi \<Rightarrow> (case scaled_encode [mx_ay C] of None \<Rightarrow> False | Some yi \<Rightarrow> (case scaled_encode [h] of None \<Rightarrow> False | Some H \<Rightarrow> (case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow> ms_exact_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W)))))" by (cases "scaled_encode [mx_ax C]") simp_all
+    and c3: "(case scaled_encode [mx_bx C] of None \<Rightarrow> False | Some yo \<Rightarrow> (case scaled_encode [mx_by C] of None \<Rightarrow> False | Some xi \<Rightarrow> (case scaled_encode [mx_ay C] of None \<Rightarrow> False | Some yi \<Rightarrow> (case scaled_encode [h] of None \<Rightarrow> False | Some H \<Rightarrow> (case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow> ms_wall_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W)))))" by (cases "scaled_encode [mx_ax C]") simp_all
   from c3 obtain yo where e4: "scaled_encode [mx_bx C] = Some yo"
-    and c4: "(case scaled_encode [mx_by C] of None \<Rightarrow> False | Some xi \<Rightarrow> (case scaled_encode [mx_ay C] of None \<Rightarrow> False | Some yi \<Rightarrow> (case scaled_encode [h] of None \<Rightarrow> False | Some H \<Rightarrow> (case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow> ms_exact_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W))))" by (cases "scaled_encode [mx_bx C]") simp_all
+    and c4: "(case scaled_encode [mx_by C] of None \<Rightarrow> False | Some xi \<Rightarrow> (case scaled_encode [mx_ay C] of None \<Rightarrow> False | Some yi \<Rightarrow> (case scaled_encode [h] of None \<Rightarrow> False | Some H \<Rightarrow> (case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow> ms_wall_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W))))" by (cases "scaled_encode [mx_bx C]") simp_all
   from c4 obtain xi where e5: "scaled_encode [mx_by C] = Some xi"
-    and c5: "(case scaled_encode [mx_ay C] of None \<Rightarrow> False | Some yi \<Rightarrow> (case scaled_encode [h] of None \<Rightarrow> False | Some H \<Rightarrow> (case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow> ms_exact_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W)))" by (cases "scaled_encode [mx_by C]") simp_all
+    and c5: "(case scaled_encode [mx_ay C] of None \<Rightarrow> False | Some yi \<Rightarrow> (case scaled_encode [h] of None \<Rightarrow> False | Some H \<Rightarrow> (case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow> ms_wall_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W)))" by (cases "scaled_encode [mx_by C]") simp_all
   from c5 obtain yi where e6: "scaled_encode [mx_ay C] = Some yi"
-    and c6: "(case scaled_encode [h] of None \<Rightarrow> False | Some H \<Rightarrow> (case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow> ms_exact_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W))" by (cases "scaled_encode [mx_ay C]") simp_all
+    and c6: "(case scaled_encode [h] of None \<Rightarrow> False | Some H \<Rightarrow> (case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow> ms_wall_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W))" by (cases "scaled_encode [mx_ay C]") simp_all
   from c6 obtain H where e7: "scaled_encode [h] = Some H"
-    and c7: "(case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow> ms_exact_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W)" by (cases "scaled_encode [h]") simp_all
+    and c7: "(case scaled_encode p of None \<Rightarrow> False | Some G \<Rightarrow> ms_wall_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W)" by (cases "scaled_encode [h]") simp_all
   from c7 obtain G where e8: "scaled_encode p = Some G"
-    and check: "ms_exact_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W" by (cases "scaled_encode p") simp_all
+    and check: "ms_wall_positive (scaled_times k (ms_side_scaled A B U V xo yo xi yi H G)) W" by (cases "scaled_encode p") simp_all
   note enc = e1 e2 e3 e4 e5 e6 e7 e8
   note E = ms_encoded[OF enc(1)] ms_encoded[OF enc(2)]
     ms_encoded[OF enc(3)] ms_encoded[OF enc(4)]
@@ -125,10 +141,10 @@ proof -
        mx_side (scaled_decode A) (scaled_decode B) C x h p"
     using E F forms by (simp add: ms_side_scaled_def mx_side_def mx_rate_def mx_form_def a Let_def
       psub_def mult_pos_pos ms_single_mul)
-  from ms_exact_positive_sound[OF check] show ?thesis by (simp add: dec)
+  from ms_wall_positive_sound[OF check] show ?thesis by (simp add: dec)
 qed
 
-datatype ms_cell = MS_Cell scaled_poly scaled_poly
+datatype ms_cell = MS_Cell ms_wall ms_wall
 
 fun ms_cell_ok where
   "ms_cell_ok A B R F (MS_Cell L U) =
@@ -418,9 +434,11 @@ definition pk_polynomial :: "pk_word \<times> pk_word list \<Rightarrow> scaled_
   "pk_polynomial p = (pk_signed (fst p), map pk_signed (snd p))"
 
 datatype pk_cell = PK_Cell "pk_word \<times> pk_word list" "pk_word \<times> pk_word list"
+  | PK_Scale_Cell pk_word pk_word
 
 fun pk_cell_decode where
-  "pk_cell_decode (PK_Cell L U) = MS_Cell (pk_polynomial L) (pk_polynomial U)"
+  "pk_cell_decode (PK_Cell L U) = MS_Cell (MS_Explicit (pk_polynomial L)) (MS_Explicit (pk_polynomial U))"
+| "pk_cell_decode (PK_Scale_Cell L U) = MS_Cell (MS_Scale (pk_signed L)) (MS_Scale (pk_signed U))"
 
 datatype pg_rat = PG_Ratio pk_word pk_word | PG_Dyad pk_word pk_word
 
